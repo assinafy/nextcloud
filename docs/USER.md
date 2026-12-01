@@ -44,8 +44,8 @@ Open **Documents** to search recent Assinafy documents or filter by status. The 
 Open **Contracts** to search by document name or status.
 
 - **Edit** changes tracked terms and sends the version timestamp that was loaded. Assinafy refuses the write if another process changed the contract first.
-- **Renew** requires the current term number. Assinafy advances the end date using the stored renewal term and refuses a duplicate renewal.
-- **Terminate** changes the status to terminated and may record a reason of up to 500 characters.
+- **Renew** requires the current term number and loaded version timestamp. Assinafy advances the end date using the stored renewal term and refuses a duplicate or concurrent renewal.
+- **Terminate** requires the loaded version timestamp, changes the status to terminated, and may record a reason of up to 500 characters.
 
 The tracked fields are counterparty name and CPF/CNPJ, value and ISO currency, start and end dates, automatic renewal, renewal term, notice period, and current term/state returned by Assinafy.
 

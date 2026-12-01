@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file. The format follows Keep a Changelog and the project uses Semantic Versioning.
 
+## [0.4.1] - 2026-12-01
+
+### Fixed
+
+- OAuth authorization requests only the document, account, webhook, and identity scopes used by the app and verifies the protected resource's authorization server.
+- Contract renewal and termination require the current `updated_at` value before changing server state.
+- Deselecting an envelope PDF discards its prepared Assinafy document ID.
+
 ## [0.4.0] - 2026-11-24
 
 ### Added
@@ -73,6 +81,7 @@ First public release.
 - Responsive English interface and Brazilian Portuguese localization.
 - Administration settings, automated checks, release packaging, and operator documentation.
 
+[0.4.1]: https://github.com/assinafy/nextcloud/releases/tag/v0.4.1
 [0.4.0]: https://github.com/assinafy/nextcloud/releases/tag/v0.4.0
 [0.3.2]: https://github.com/assinafy/nextcloud/releases/tag/v0.3.2
 [0.3.1]: https://github.com/assinafy/nextcloud/releases/tag/v0.3.1

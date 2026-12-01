@@ -25,14 +25,12 @@ final class OAuthService
     public const SCOPES = [
         'documents:read',
         'documents:write',
-        'templates:read',
         'account:read',
+        'webhooks:write',
         'openid',
         'profile',
         'email',
         'offline_access',
-        'templates:write',
-        'webhooks:write',
     ];
 
     public function __construct(
@@ -326,7 +324,15 @@ final class OAuthService
     {
         $result = $this->json('GET', self::API_ORIGIN . '/.well-known/oauth-protected-resource');
         $resource = is_array($result->data) ? ($result->data['resource'] ?? null) : null;
-        if ($result->status !== 200 || !is_string($resource) || parse_url($resource, PHP_URL_SCHEME) !== 'https' || self::origin($resource) !== self::API_ORIGIN) {
+        $authorizationServers = is_array($result->data) ? ($result->data['authorization_servers'] ?? null) : null;
+        if (
+            $result->status !== 200
+            || !is_string($resource)
+            || parse_url($resource, PHP_URL_SCHEME) !== 'https'
+            || self::origin($resource) !== self::API_ORIGIN
+            || !is_array($authorizationServers)
+            || !in_array(self::ISSUER, $authorizationServers, true)
+        ) {
             throw new AssinafyException('Assinafy OAuth resource discovery could not be verified.', 502, 'oauth_discovery_failed');
         }
 

@@ -266,12 +266,13 @@ final class AssinafyClient
         } elseif (isset($input['term'])) {
             throw new AssinafyException('Renewal requires the current contract term.');
         }
-        if (isset($input['updated_at']) && $input['updated_at'] !== '') {
-            $body += ContractInput::sanitize(['updated_at' => $input['updated_at']], true);
-        }
         if (!isset($body['term'])) {
             throw new AssinafyException('Renewal requires the current contract term.');
         }
+        if (!isset($input['updated_at']) || $input['updated_at'] === '') {
+            throw new AssinafyException('Contract renewals require the current update timestamp.', 400, 'updated_at_required');
+        }
+        $body += ContractInput::sanitize(['updated_at' => $input['updated_at']], true);
         return $this->request('POST', $this->accountPath('/documents/' . rawurlencode($documentId) . '/contract/renew'), json: $body);
     }
 
@@ -289,9 +290,10 @@ final class AssinafyClient
             throw new AssinafyException('Termination reasons must be at most 500 characters.');
         }
         $body = $reason === '' ? [] : ['reason' => $reason];
-        if (isset($input['updated_at']) && $input['updated_at'] !== '') {
-            $body += ContractInput::sanitize(['updated_at' => $input['updated_at']], true);
+        if (!isset($input['updated_at']) || $input['updated_at'] === '') {
+            throw new AssinafyException('Contract terminations require the current update timestamp.', 400, 'updated_at_required');
         }
+        $body += ContractInput::sanitize(['updated_at' => $input['updated_at']], true);
         return $this->request('POST', $this->accountPath('/documents/' . rawurlencode($documentId) . '/contract/terminate'), json: $body);
     }
 

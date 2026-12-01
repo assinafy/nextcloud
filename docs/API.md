@@ -35,7 +35,7 @@ Response:
 
 ```json
 {
-  "url": "https://auth.assinafy.com.br/authorize?..."
+  "url": "https://auth.assinafy.com.br/oauth/authorize?..."
 }
 ```
 
@@ -84,14 +84,11 @@ Response when connected:
     "scopes": [
       "documents:read",
       "documents:write",
-      "templates:read",
       "account:read",
+      "webhooks:write",
       "openid",
       "profile",
-      "email",
-      "offline_access",
-      "templates:write",
-      "webhooks:write"
+      "email"
     ]
   }
 }
@@ -356,11 +353,39 @@ Response:
   "assignment": {
     "resource": "assignment",
     "id": "assignment-resource-id",
-    "method": "virtual",
-    "status": "pending",
-    "expires_at": "2026-11-30T12:00:00Z",
+    "document_id": "66b2f0e1c3a4d5e6f7a8b9c0",
     "created_at": "2026-10-31T12:00:00Z",
-    "updated_at": "2026-10-31T12:00:00Z"
+    "sender_email": "sender@example.invalid",
+    "method": "virtual",
+    "expires_at": "2026-11-30T12:00:00Z",
+    "message": "Please review and sign.",
+    "signers": [
+      {
+        "id": "signer-resource-id",
+        "full_name": "Example Signer",
+        "email": "signer@example.invalid",
+        "whatsapp_phone_number": null,
+        "government_id": null,
+        "has_accepted_terms": false,
+        "verification_method": "Email",
+        "notification_methods": ["Email"],
+        "step": 1,
+        "notified": true,
+        "identity_verification_status": null,
+        "completed": false,
+        "notification_history": []
+      }
+    ],
+    "copy_receivers": [],
+    "items": [],
+    "summary": {"signer_count": 1, "completed_count": 0, "signers": []},
+    "signing_urls": [
+      {
+        "signer_id": "signer-resource-id",
+        "url": "https://api.assinafy.com.br/v1/sign/example?email=signer%40example.invalid",
+        "embedded": false
+      }
+    ]
   },
   "contract": {
     "resource": "document_contract",
@@ -537,7 +562,6 @@ Response:
 {
   "items": [
     {
-      "resource": "document_contract",
       "document_id": "66b2f0e1c3a4d5e6f7a8b9c0",
       "status": "active",
       "counterparty_name": "Example Company",
@@ -610,6 +634,8 @@ Upstream payload:
 
 Response is the complete renewed contract with `term: 2`, the advanced `end_date`, `status: "active"`, and a new `updated_at`.
 
+`updatedAt` is required; omission returns `400` with `error: "updated_at_required"` before any upstream write. A stale value returns `409` without renewing the contract.
+
 ### `POST /api/documents/{documentId}/contract/terminate`
 
 Request:
@@ -631,6 +657,8 @@ Upstream payload:
 ```
 
 Response is the complete contract with `status: "terminated"` and a new `updated_at`.
+
+`updatedAt` is required; omission returns `400` with `error: "updated_at_required"` before any upstream write. A stale value returns `409` without terminating the contract.
 
 ## Webhooks
 
@@ -786,6 +814,7 @@ Response:
       "attempt": 2,
       "kind": "scheduled",
       "will_retry": true,
+      "duration_ms": 184,
       "http_status": 503,
       "response_body": "unavailable",
       "error": null,
@@ -816,6 +845,7 @@ Response is the new dispatch entry:
   "attempt": 1,
   "kind": "manual",
   "will_retry": false,
+  "duration_ms": 121,
   "http_status": 204,
   "response_body": "",
   "error": null,

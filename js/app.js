@@ -220,7 +220,10 @@
 			radio.addEventListener('change', () => {
 				if (!isEnvelope()) { selectFile(item); return; }
 				if (radio.checked) state.files.set(Number(item.id), item);
-				else state.files.delete(Number(item.id));
+				else {
+					state.files.delete(Number(item.id));
+					state.preparedDocuments.delete(Number(item.id));
+				}
 				$('#assinafy-selected-files').textContent = Array.from(state.files.values(), (file) => file.name).join(', ');
 				clearQuote();
 			});

@@ -14,8 +14,8 @@ The app supports Nextcloud 31–35 on 64-bit PHP 8.3–8.5 with JSON, mbstring, 
 6. Allow these scopes:
 
    ```text
-   documents:read documents:write templates:read templates:write
-   account:read webhooks:write openid profile email offline_access
+   documents:read documents:write account:read webhooks:write
+   openid profile email offline_access
    ```
 
 7. Paste the client ID in Nextcloud and save.

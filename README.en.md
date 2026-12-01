@@ -18,7 +18,7 @@ Once the app is listed in the Nextcloud App Store, install **Assinafy** from **A
 
 ```sh
 cd /path/to/nextcloud/apps
-tar -xzf assinafy-0.4.0.tar.gz
+tar -xzf assinafy-0.4.1.tar.gz
 php /path/to/nextcloud/occ app:enable assinafy
 ```
 
@@ -29,7 +29,7 @@ Release archives are signed for the Nextcloud App Store and contain one top-leve
 1. In Nextcloud, open **Administration settings → Assinafy**.
 2. Copy the displayed callback URL.
 3. Register a public OAuth client in Assinafy with that exact callback URL. Do not configure a client secret.
-4. Grant these scopes: `documents:read`, `documents:write`, `templates:read`, `templates:write`, `account:read`, `webhooks:write`, `openid`, `profile`, `email`, and `offline_access`.
+4. Grant these scopes: `documents:read`, `documents:write`, `account:read`, `webhooks:write`, `openid`, `profile`, `email`, and `offline_access`.
 5. Paste the OAuth client ID into Nextcloud and save.
 
 The integration discovers the authorization, token, revocation, and protected-resource endpoints. It accepts only the configured Assinafy issuer and HTTPS endpoints on the expected Assinafy origins.
@@ -56,7 +56,7 @@ The integration discovers the authorization, token, revocation, and protected-re
 10. Select **Send for signature**. The server obtains a new estimate and rejects the send when any charge component changed or resources are insufficient.
 11. To send several PDFs, select **Send several PDFs as an envelope**, enter its name, choose up to 20 PDFs and 20 recipients, then review and send. Recipients sign every selected PDF in parallel; certificate signing requires one recipient. Use **Envelopes** to track each document or cancel unsigned documents. Envelope sends do not include contract terms.
 12. Use **Documents** to read recent Assinafy document state.
-13. Use **Contracts** to search tracked terms, edit them with the required current `updated_at` precondition, renew from the current term, or terminate with an optional reason.
+13. Use **Contracts** to search tracked terms, edit them, renew from the current term, or terminate with an optional reason. Every change requires the current `updated_at` precondition.
 14. Use **Webhooks** to create, pause, resume, delete, or rotate a webhook endpoint; inspect recent deliveries; and retry a failed delivery.
 
 When webhook signing is enabled, store the returned `whsec_…` secret immediately. OAuth applications receive it only when Assinafy creates it or rotates it. Receivers must verify the Standard Webhooks headers against the unmodified request body and reject stale timestamps.

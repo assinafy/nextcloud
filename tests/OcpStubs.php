@@ -32,6 +32,7 @@ if (!interface_exists(IConfig::class)) {
 if (!interface_exists(IURLGenerator::class)) {
     interface IURLGenerator
     {
+        public function linkToRouteAbsolute(string $routeName, array $arguments = []): string;
     }
 }
 

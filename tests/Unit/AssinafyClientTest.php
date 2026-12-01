@@ -186,6 +186,21 @@ final class AssinafyClientTest extends TestCase
         }
     }
 
+    #[Test]
+    public function contractMutationsRequireTheCurrentTimestampBeforeHttp(): void
+    {
+        [$api, $http] = $this->client([]);
+        foreach ([['renewContract', ['term' => 1]], ['terminateContract', ['reason' => 'Superseded']]] as [$method, $input]) {
+            try {
+                $api->$method('doc', $input);
+                self::fail('A contract mutation without updated_at was accepted.');
+            } catch (AssinafyException $error) {
+                self::assertSame('updated_at_required', $error->errorCode());
+                self::assertSame([], $http->requests);
+            }
+        }
+    }
+
     /** @return array{AssinafyClient, ServiceTestClient} */
     private function client(array $responses): array
     {

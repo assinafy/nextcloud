@@ -274,6 +274,10 @@ function serviceTestOAuth(ServiceTestClientService $clients, ?array $session = n
         new SessionStore($legacy, new ServiceTestCrypto(), $modern),
         $clients,
         new class implements IURLGenerator {
+            public function linkToRouteAbsolute(string $routeName, array $arguments = []): string
+            {
+                return 'https://cloud.example.invalid/apps/assinafy/oauth/callback';
+            }
         },
         $userSession,
         $locking,
@@ -498,6 +502,8 @@ function runServiceChecks(callable $check, callable $rejects): void
     [$oauth] = serviceTestOAuth(new ServiceTestClientService($client), serviceTestSession());
     $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory());
     $rejects(static fn () => $api->saveContract('document-test', ['counterparty_name' => 'Example Company']), 'Standalone edit omitted updated_at.');
+    $rejects(static fn () => $api->renewContract('document-test', ['term' => 1]), 'Contract renewal omitted updated_at.');
+    $rejects(static fn () => $api->terminateContract('document-test', []), 'Contract termination omitted updated_at.');
     $check($client->requests === [], 'Preconditionless standalone contract edit reached Assinafy.');
     $rejects(static fn () => $api->send('document-test', serviceTestRecipients(), false, 'quote', '', 30, ['start_date' => 'not-a-date']), 'Invalid contract reached the paid send path.');
     $check($client->requests === [], 'Invalid contract terms caused upstream work before assignment.');

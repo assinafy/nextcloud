@@ -18,7 +18,7 @@ Quando o app estiver disponível na App Store do Nextcloud, instale o **Assinafy
 
 ```sh
 cd /caminho/para/nextcloud/apps
-tar -xzf assinafy-0.4.0.tar.gz
+tar -xzf assinafy-0.4.1.tar.gz
 php /caminho/para/nextcloud/occ app:enable assinafy
 ```
 
@@ -29,7 +29,7 @@ Os pacotes de versão são assinados para a App Store do Nextcloud e contêm um 
 1. No Nextcloud, abra **Configurações de administração → Assinafy**.
 2. Copie a URL de retorno exibida.
 3. Cadastre na Assinafy um cliente OAuth público com exatamente essa URL de retorno. Não configure um segredo de cliente.
-4. Conceda estes escopos: `documents:read`, `documents:write`, `templates:read`, `templates:write`, `account:read`, `webhooks:write`, `openid`, `profile`, `email` e `offline_access`.
+4. Conceda estes escopos: `documents:read`, `documents:write`, `account:read`, `webhooks:write`, `openid`, `profile`, `email` e `offline_access`.
 5. Cole o ID do cliente OAuth no Nextcloud e salve.
 
 A integração descobre os endpoints de autorização, token, revogação e recurso protegido. Ela aceita apenas o emissor configurado da Assinafy e endpoints HTTPS nas origens esperadas da Assinafy.
@@ -56,7 +56,7 @@ A integração descobre os endpoints de autorização, token, revogação e recu
 10. Selecione **Enviar para assinatura**. O servidor obtém uma nova estimativa e recusa o envio quando algum componente da cobrança mudou ou os recursos são insuficientes.
 11. Para enviar vários PDFs, selecione **Enviar vários PDFs como um envelope**, informe o nome, escolha até 20 PDFs e 20 signatários e revise o preço antes de enviar. Os signatários assinam todos os PDFs em paralelo; certificado digital exige um único signatário. Use **Envelopes** para acompanhar cada documento ou cancelar os documentos não assinados. O envio de envelopes não inclui termos de contrato.
 12. Use **Documentos** para consultar o estado recente dos documentos na Assinafy.
-13. Use **Contratos** para pesquisar os termos acompanhados, editá-los com a pré-condição obrigatória do `updated_at` atual, renová-los a partir do termo vigente ou encerrá-los com um motivo opcional.
+13. Use **Contratos** para pesquisar os termos acompanhados, editá-los, renová-los a partir do termo vigente ou encerrá-los com um motivo opcional. Toda alteração exige a pré-condição do `updated_at` atual.
 14. Use **Webhooks** para criar, pausar, retomar, excluir ou rotacionar o segredo de um endpoint de webhook; consultar as entregas recentes; e reenviar uma entrega que falhou.
 
 Quando a assinatura de webhooks estiver habilitada, guarde imediatamente o segredo `whsec_…` retornado. Aplicativos OAuth só o recebem quando a Assinafy o cria ou rotaciona. Os receptores devem verificar os cabeçalhos do Standard Webhooks sobre o corpo da requisição sem alterações e rejeitar carimbos de tempo antigos.

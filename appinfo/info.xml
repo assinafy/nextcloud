@@ -13,7 +13,7 @@ Requires an Assinafy account. An administrator registers the Assinafy OAuth clie
 
 **Data sent to Assinafy:** selecting Review price uploads the selected PDFs to Assinafy (https://www.assinafy.com.br). Envelope price review also resolves contacts using the recipients' names, email addresses, phone numbers and CPF/CNPJ; single-document sends transmit these details when sending. Contract terms and webhook settings are sent when a user saves them. OAuth tokens stay encrypted on the Nextcloud server and never reach the browser.
     ]]></description>
-    <version>0.4.0</version>
+    <version>0.4.1</version>
     <licence>MIT</licence>
     <author homepage="https://www.assinafy.com.br">Assinafy</author>
     <documentation>

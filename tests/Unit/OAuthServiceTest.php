@@ -101,16 +101,64 @@ final class OAuthServiceTest extends TestCase
         $timeFactory = $this->createStub(ITimeFactory::class);
         $timeFactory->method('getTime')->willReturn(self::NOW);
 
+        $urlGenerator = $this->createStub(IURLGenerator::class);
+        $urlGenerator->method('linkToRouteAbsolute')->willReturn('https://cloud.example.invalid/apps/assinafy/oauth/callback');
+        $secureRandom = $this->createStub(ISecureRandom::class);
+        $secureRandom->method('generate')->willReturnCallback(static fn (int $length): string => str_repeat('A', $length));
+
         $this->oauth = new OAuthService(
             new ConfigService($appConfig),
             new SessionStore($this->createStub(IConfig::class), $crypto, $userConfig),
             $clients,
-            $this->createStub(IURLGenerator::class),
+            $urlGenerator,
             $userSession,
             $locking,
             $timeFactory,
-            $this->createStub(ISecureRandom::class),
+            $secureRandom,
         );
+    }
+
+    #[Test]
+    public function authorizationUsesOnlyRequiredScopesAndThePinnedResourceIssuer(): void
+    {
+        $this->respondWith([
+            $this->response(200, [
+                'issuer' => OAuthService::ISSUER,
+                'authorization_endpoint' => OAuthService::ISSUER . '/oauth/authorize',
+                'token_endpoint' => OAuthService::API_BASE . '/oauth/token',
+                'revocation_endpoint' => OAuthService::API_BASE . '/oauth/revoke',
+            ]),
+            $this->response(200, [
+                'resource' => OAuthService::API_ORIGIN,
+                'authorization_servers' => [OAuthService::ISSUER],
+            ]),
+        ]);
+
+        parse_str((string) parse_url($this->oauth->authorizationUrl(), PHP_URL_QUERY), $query);
+
+        self::assertSame(implode(' ', OAuthService::SCOPES), $query['scope']);
+        self::assertStringNotContainsString('templates:', $query['scope']);
+        self::assertSame(OAuthService::API_ORIGIN, $query['resource']);
+    }
+
+    #[Test]
+    public function resourceDiscoveryRejectsAnUntrustedAuthorizationServer(): void
+    {
+        $this->respondWith([
+            $this->response(200, [
+                'issuer' => OAuthService::ISSUER,
+                'authorization_endpoint' => OAuthService::ISSUER . '/oauth/authorize',
+                'token_endpoint' => OAuthService::API_BASE . '/oauth/token',
+                'revocation_endpoint' => OAuthService::API_BASE . '/oauth/revoke',
+            ]),
+            $this->response(200, [
+                'resource' => OAuthService::API_ORIGIN,
+                'authorization_servers' => ['https://identity.example.invalid'],
+            ]),
+        ]);
+
+        $this->expectException(AssinafyException::class);
+        $this->oauth->authorizationUrl();
     }
 
     #[Test]
