@@ -214,4 +214,12 @@ declare(strict_types=1);
 		<h2><?php p($l->t('Connect Assinafy to continue')); ?></h2>
 		<p><?php p($l->t('Your administrator must configure the OAuth client before you can connect.')); ?></p>
 	</section>
+
+	<dialog id="assinafy-embed-dialog" class="assinafy-embed-dialog">
+		<header>
+			<h2><?php p($l->t('Embedded signing')); ?></h2>
+			<button id="assinafy-embed-close" type="button"><?php p($l->t('Close')); ?></button>
+		</header>
+		<iframe id="assinafy-embed-frame" title="<?php p($l->t('Assinafy signing page')); ?>"></iframe>
+	</dialog>
 </main>

@@ -20,6 +20,8 @@ The connection belongs to the current Nextcloud user. Disconnecting one user doe
 
    Email and WhatsApp verification always use their matching notification channel. For biometric and digital-certificate verification, choose email or WhatsApp notification. WhatsApp notification requires a Brazilian number with area code or, for another country, + and the country code.
 
+   For an Email or WhatsApp recipient, select **Sign inside Nextcloud** when the recipient should use the embedded signing page. The workspace must have Embed enabled and an administrator must have registered this Nextcloud site's public origin in Assinafy.
+
 5. Turn on ordered signing when each recipient must wait for the previous person. Ordered signing is required when a digital-certificate signer has any co-signers.
 6. Add an optional message and choose a deadline from 1 to 365 days.
 7. Optionally open **Track this document as a contract** and enter the contract terms.
@@ -33,11 +35,11 @@ Changing the file, title, recipient, method, or signing order clears the display
 
 In **Send**, select **Send several PDFs as an envelope**. Select up to 20 PDFs across your Nextcloud folders, enter an envelope name, and add up to 20 recipients. The selected filenames stay visible above the picker. Every recipient signs every selected PDF in parallel; digital-certificate signing requires a single recipient. Set the common deadline and optional message, review the combined estimate, and send once. Price review uploads the PDFs and resolves or creates the Assinafy contacts; it does not create the envelope. Envelopes require the corresponding Assinafy plan feature.
 
-Open **Envelopes** to page through sent envelopes and inspect each document's status. **Cancel envelope** cancels documents still open for signing and leaves completed documents unchanged. Contract terms are not included in envelope sends. Embedded signing is unavailable with OAuth application tokens; recipients use Assinafy invitations.
+Open **Envelopes** to page through sent envelopes and inspect each document's status. **Cancel envelope** cancels documents still open for signing and leaves completed documents unchanged. Contract terms are not included in envelope sends. An embedded Email or WhatsApp recipient can open one signing session for all envelope documents still waiting for them.
 
 ## Documents
 
-Open **Documents** to search recent Assinafy documents or filter by status. The list displays the Assinafy document ID so support and API operations can refer to the same resource.
+Open **Documents** to search recent Assinafy documents or filter by status. The list displays the Assinafy document ID so support and API operations can refer to the same resource. For an unfinished embedded recipient, select **Open signing**. Assinafy sends that recipient's verification code through the configured email or WhatsApp channel. Closing and reopening creates a fresh single-use session.
 
 ## Contract lifecycle
 
@@ -67,4 +69,5 @@ Pausing stops new deliveries. Resuming also releases an endpoint that Assinafy h
 - **Contact conflict:** update the saved Assinafy contact so its name, phone, and CPF/CNPJ match the intended recipient.
 - **Price changed:** review the replacement estimate before sending.
 - **Session expired:** connect Assinafy again. Rotating refresh tokens are never replayed after an uncertain refresh result.
+- **Embedded signing unavailable:** ask a workspace administrator to confirm the Embed plan feature and the exact public Nextcloud origin in Assinafy, then verify that the recipient was sent as embedded.
 - **Send result unknown after a connection loss:** check **Documents** before starting another send. Do not assume the assignment failed only because its response did not arrive.

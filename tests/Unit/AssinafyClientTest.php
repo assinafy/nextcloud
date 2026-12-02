@@ -62,6 +62,63 @@ final class AssinafyClientTest extends TestCase
     }
 
     #[Test]
+    public function embeddedRecipientReachesAssignmentsButNotEstimates(): void
+    {
+        [$api, $http] = $this->client([
+            $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
+            serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse(['id' => 'assignment-test']),
+        ]);
+        $recipient = array_replace(serviceTestRecipients()[0], ['embedded' => true]);
+        $api->send('doc', [$recipient], false, Quote::fingerprint(serviceTestEstimate()), '', 30, []);
+
+        $estimate = json_decode($http->requests[1][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+        $assignment = json_decode($http->requests[4][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+        self::assertArrayNotHasKey('embedded', $estimate['signers'][0]);
+        self::assertTrue($assignment['signers'][0]['embedded']);
+    }
+
+    #[Test]
+    public function embedSessionUsesTheDocumentAssignmentAndAcceptsOnlyTheAppOrigin(): void
+    {
+        [$api, $http] = $this->client([
+            serviceTestApiResponse([
+                'assignment' => [
+                    'id' => 'assignment-test',
+                    'signing_urls' => [['signer_id' => 'signer-test', 'url' => null, 'embedded' => true]],
+                ],
+            ]),
+            serviceTestApiResponse(['url' => OAuthService::APP_ORIGIN . '/embed/synthetic-token', 'expires_at' => '2026-12-02T12:05:00Z']),
+        ]);
+        $session = $api->createEmbedSession('document-test', 'signer-test');
+        self::assertSame(OAuthService::APP_ORIGIN . '/embed/synthetic-token', $session['url']);
+        self::assertStringEndsWith('/documents/document-test/assignments/assignment-test/signers/signer-test/embed-sessions', $http->requests[1][1]);
+        self::assertSame('POST', $http->requests[1][0]);
+
+        [$api, $http] = $this->client([serviceTestApiResponse([
+            'assignment' => ['id' => 'assignment-test', 'signing_urls' => [['signer_id' => 'signer-test', 'embedded' => false]]],
+        ])]);
+        try {
+            $api->createEmbedSession('document-test', 'signer-test');
+            self::fail('A non-embedded recipient received an embed session.');
+        } catch (AssinafyException $error) {
+            self::assertSame('embed_unavailable', $error->errorCode());
+            self::assertCount(1, $http->requests);
+        }
+
+        [$api] = $this->client([
+            serviceTestApiResponse([
+                'assignment' => [
+                    'id' => 'assignment-test',
+                    'signing_urls' => [['signer_id' => 'signer-test', 'embedded' => true]],
+                ],
+            ]),
+            serviceTestApiResponse(['url' => 'https://synthetic@app.assinafy.com.br/embed/token']),
+        ]);
+        $this->expectException(AssinafyException::class);
+        $api->createEmbedSession('document-test', 'signer-test');
+    }
+
+    #[Test]
     public function aCreditCeilingRefusalRequiresAnotherPriceReview(): void
     {
         [$api, $http] = $this->client([
@@ -85,7 +142,9 @@ final class AssinafyClientTest extends TestCase
             $this->ready(), $this->ready(), serviceTestApiResponse([]), serviceTestApiResponse(['id' => 'signer-test']),
             serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse(['id' => 'envelope-test']),
         ]);
-        $result = $api->sendEnvelope('Agreement', ['doc-one', 'doc-two'], serviceTestRecipients(), Quote::fingerprint(serviceTestEstimate()), 'Please sign.', 30);
+        $recipients = serviceTestRecipients();
+        $recipients[0]['embedded'] = true;
+        $result = $api->sendEnvelope('Agreement', ['doc-one', 'doc-two'], $recipients, Quote::fingerprint(serviceTestEstimate()), 'Please sign.', 30);
         self::assertSame('envelope-test', $result['id']);
         self::assertSame(OAuthService::API_BASE . '/accounts/account-test/envelopes/estimate-cost', $http->requests[4][1]);
         $body = json_decode($http->requests[5][2]['body'], true, flags: JSON_THROW_ON_ERROR);
@@ -93,6 +152,7 @@ final class AssinafyClientTest extends TestCase
         self::assertSame(['doc-one', 'doc-two'], array_column($body['documents'], 'id'));
         self::assertSame(['signer-test'], $body['documents'][1]['signer_ids']);
         self::assertArrayNotHasKey('step', $body['signers'][0]);
+        self::assertTrue($body['signers'][0]['embedded']);
     }
 
     #[Test]

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format follows Keep a Changelog and the project uses Semantic Versioning.
 
+## [0.5.0] - 2026-12-02
+
+### Added
+
+- Email- and WhatsApp-verified recipients can sign single documents and envelopes inside Nextcloud through short-lived Assinafy Embed sessions.
+
 ## [0.4.1] - 2026-12-01
 
 ### Fixed
@@ -81,6 +87,7 @@ First public release.
 - Responsive English interface and Brazilian Portuguese localization.
 - Administration settings, automated checks, release packaging, and operator documentation.
 
+[0.5.0]: https://github.com/assinafy/nextcloud/releases/tag/v0.5.0
 [0.4.1]: https://github.com/assinafy/nextcloud/releases/tag/v0.4.1
 [0.4.0]: https://github.com/assinafy/nextcloud/releases/tag/v0.4.0
 [0.3.2]: https://github.com/assinafy/nextcloud/releases/tag/v0.3.2

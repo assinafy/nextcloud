@@ -33,6 +33,7 @@ final class Recipient
         public readonly string $notification,
         public readonly ?string $phone,
         public readonly ?string $taxId,
+        public readonly bool $embedded,
     ) {
     }
 
@@ -43,6 +44,9 @@ final class Recipient
             if (isset($input[$key]) && !is_string($input[$key])) {
                 throw new AssinafyException('Text fields must be strings.');
             }
+        }
+        if (isset($input['embedded']) && !is_bool($input['embedded'])) {
+            throw new AssinafyException('Embedded signing must be enabled or disabled.');
         }
         $name = trim((string) ($input['name'] ?? ''));
         $email = trim((string) ($input['email'] ?? ''));
@@ -77,8 +81,12 @@ final class Recipient
         if ($method === 'certificate' && !TaxId::isValid($taxId ?? '')) {
             throw new AssinafyException('Certificate signatures need a valid CPF or CNPJ.');
         }
+        $embedded = $input['embedded'] ?? false;
+        if ($embedded && !in_array($method, ['email', 'whatsapp'], true)) {
+            throw new AssinafyException('Embedded signing supports email or WhatsApp verification.');
+        }
 
-        return new self($name, strtolower($email), $method, $notification, $phone, $taxId);
+        return new self($name, strtolower($email), $method, $notification, $phone, $taxId, $embedded);
     }
 
     /** @return array{verification_method: string, notification_methods: list<string>, step?: int} */

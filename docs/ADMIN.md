@@ -22,6 +22,12 @@ The app supports Nextcloud 31–35 on 64-bit PHP 8.3–8.5 with JSON, mbstring, 
 
 The issuer must be `https://auth.assinafy.com.br`. The protected API resource must be under `https://api.assinafy.com.br`. The app discovers endpoint URLs and rejects unexpected schemes, origins, or embedded credentials.
 
+## Register the Embed origin
+
+Embedded signing is optional and requires the Assinafy Embed plan feature. An Assinafy workspace administrator must register the exact public Nextcloud origin, such as `https://cloud.example.invalid`, before a user marks an email- or WhatsApp-verified recipient as embedded. Include a non-default port when the public URL uses one; do not include a path, query, credentials, or wildcard.
+
+Assinafy does not allow OAuth applications to list or change embed origins, so this extension intentionally has no origin-management route. It only creates short-lived signer sessions after an origin has been registered. The Nextcloud page policy permits frames only from the fixed Assinafy application origin.
+
 ## Stored configuration
 
 - The OAuth client ID is global application configuration.
@@ -58,8 +64,8 @@ Never put a webhook signing secret into Nextcloud app configuration unless a sep
 2. Replace the complete `assinafy` directory with the signed release directory.
 3. Run the standard Nextcloud upgrade command if the server requests it.
 4. Enable the app and confirm that the administration page retains the client ID.
-5. Connect a non-production Assinafy workspace and exercise connect, estimate, send, contracts, and webhook management before broad rollout.
+5. Connect a controlled Assinafy workspace and exercise connect, estimate, send, embedded signing, contracts, and webhook management before broad rollout.
 
 Version `0.x` releases may add validated fields or adjust local route payloads while preserving the documented Assinafy resource behavior.
 
-Envelopes require the workspace’s Envelopes plan feature and use the existing document scopes. Embedded signing is not exposed: Assinafy refuses embed-origin management and session creation to OAuth applications.
+Envelopes require the workspace’s Envelopes plan feature and use the existing document scopes. Embed sessions also use the existing document scopes; only origin management remains unavailable to OAuth applications.

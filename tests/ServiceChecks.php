@@ -584,4 +584,19 @@ function runServiceChecks(callable $check, callable $rejects): void
     $check($result['assignment']['id'] === 'assignment-test', 'A Brazilian number typed without 55 conflicted with its saved contact.');
     $assignmentBody = json_decode($client->requests[5][2]['body'], true, 512, JSON_THROW_ON_ERROR);
     $check($assignmentBody['signers'][0]['id'] === 'signer-test', 'The saved contact was not reused for a Brazilian number typed without 55.');
+
+    $client = new ServiceTestClient([
+        serviceTestApiResponse([
+            'assignment' => [
+                'id' => 'assignment-test',
+                'signing_urls' => [['signer_id' => 'signer-test', 'url' => null, 'embedded' => true]],
+            ],
+        ]),
+        serviceTestApiResponse(['url' => OAuthService::APP_ORIGIN . '/embed/synthetic-token']),
+    ]);
+    [$oauth] = serviceTestOAuth(new ServiceTestClientService($client), serviceTestSession());
+    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory());
+    $session = $api->createEmbedSession('document-test', 'signer-test');
+    $check($session['url'] === OAuthService::APP_ORIGIN . '/embed/synthetic-token', 'Embed session URL was not returned.');
+    $check(str_ends_with($client->requests[1][1], '/documents/document-test/assignments/assignment-test/signers/signer-test/embed-sessions'), 'Embed session used the wrong route.');
 }

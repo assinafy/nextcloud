@@ -449,6 +449,37 @@
 	margin-block: 10px 18px;
 }
 
+.assinafy-embed-dialog {
+	width: min(72rem, calc(100vw - 2rem));
+	height: min(52rem, calc(100vh - 2rem));
+	padding: 0;
+	border: 0;
+	border-radius: var(--assinafy-radius);
+}
+
+.assinafy-embed-dialog::backdrop {
+	background: rgb(0 0 0 / 55%);
+}
+
+.assinafy-embed-dialog header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	padding: 1rem;
+	border-bottom: 1px solid var(--assinafy-border);
+}
+
+.assinafy-embed-dialog header h2 {
+	margin: 0;
+}
+
+.assinafy-embed-dialog iframe {
+	width: 100%;
+	height: calc(100% - 4.5rem);
+	border: 0;
+}
+
 .assinafy-secret {
 	margin: 0 0 26px;
 	padding: 18px;

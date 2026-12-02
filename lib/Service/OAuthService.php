@@ -19,6 +19,7 @@ final class OAuthService
 {
     public const API_ORIGIN = 'https://api.assinafy.com.br';
     public const API_BASE = self::API_ORIGIN . '/v1';
+    public const APP_ORIGIN = 'https://app.assinafy.com.br';
     public const ISSUER = 'https://auth.assinafy.com.br';
     private const LOCK_ATTEMPTS = 12;
     private const LOCK_RETRY_MICROSECONDS = 250_000;
@@ -494,12 +495,18 @@ final class OAuthService
         return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
     }
 
-    private static function origin(string $url): string
+    public static function origin(string $url): string
     {
         $scheme = parse_url($url, PHP_URL_SCHEME);
         $host = parse_url($url, PHP_URL_HOST);
         $port = parse_url($url, PHP_URL_PORT);
-        if (!is_string($scheme) || !is_string($host) || $port === false) {
+        if (
+            !is_string($scheme)
+            || !is_string($host)
+            || $port === false
+            || parse_url($url, PHP_URL_USER) !== null
+            || parse_url($url, PHP_URL_PASS) !== null
+        ) {
             return '';
         }
         return strtolower($scheme) . '://' . strtolower($host) . ($port === null ? '' : ':' . $port);

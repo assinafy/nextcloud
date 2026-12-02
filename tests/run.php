@@ -65,6 +65,20 @@ $rejects(
     static fn () => Recipient::fromArray(['name' => 'Example Signer', 'email' => 'signer@example.invalid', 'method' => 'whatsapp']),
     'WhatsApp without a phone was accepted.',
 );
+$check(
+    Recipient::fromArray(['name' => 'Embedded Signer', 'email' => 'embedded@example.invalid', 'method' => 'email', 'embedded' => true])->embedded,
+    'Embedded email signer was rejected.',
+);
+$rejects(
+    static fn () => Recipient::fromArray([
+        'name' => 'Biometric Signer',
+        'email' => 'biometric@example.invalid',
+        'method' => 'biometric',
+        'taxId' => '111.444.777-35',
+        'embedded' => true,
+    ]),
+    'Embedded biometric signer was accepted.',
+);
 $rejects(
     static fn () => Recipient::fromArray([
         'name' => 'Example Signer',

@@ -289,7 +289,16 @@
 		phone.classList.add('assinafy-method-field', 'is-phone');
 		const taxId = labeledInput(tr('CPF or CNPJ'), 'taxId', 'text', initial.taxId || '', false);
 		taxId.classList.add('assinafy-method-field', 'is-tax-id');
-		fields.append(phone, taxId);
+		const embeddedLabel = document.createElement('label');
+		embeddedLabel.className = 'assinafy-check assinafy-embedded';
+		const embedded = document.createElement('input');
+		embedded.type = 'checkbox';
+		embedded.className = 'embedded';
+		embedded.checked = initial.embedded === true;
+		const embeddedText = document.createElement('span');
+		embeddedText.textContent = tr('Sign inside Nextcloud');
+		embeddedLabel.append(embedded, embeddedText);
+		fields.append(phone, taxId, embeddedLabel);
 		container.append(fields);
 
 		const remove = document.createElement('button');
@@ -350,6 +359,7 @@
 		const notification = $('.notification', container);
 		const phone = $('.is-phone', container);
 		const taxId = $('.is-tax-id', container);
+		const embedded = $('.embedded', container);
 		if (method === 'email' || method === 'whatsapp') {
 			notification.value = method;
 			notification.disabled = true;
@@ -361,6 +371,8 @@
 		taxId.firstChild.nodeValue = method === 'biometric' ? tr('CPF') : tr('CPF or CNPJ');
 		$('input', phone).required = notification.value === 'whatsapp';
 		$('input', taxId).required = ['biometric', 'certificate'].includes(method);
+		embedded.disabled = !['email', 'whatsapp'].includes(method);
+		if (embedded.disabled) embedded.checked = false;
 	}
 
 	function renumberRecipients() {
@@ -377,6 +389,7 @@
 			notification: $('.notification', recipient).value,
 			phone: $('.phone', recipient).value.trim(),
 			taxId: $('.taxId', recipient).value.trim(),
+			embedded: $('.embedded', recipient).checked,
 		}));
 	}
 
@@ -581,10 +594,16 @@
 				cell(formatDate(item.updated_at || item.created_at)),
 				cell(item.id),
 			);
+			const actions = document.createElement('td');
+			(item.assignment?.signing_urls || []).filter(({embedded}) => embedded === true).forEach(({signer_id: signerId}) => {
+				const signer = (item.assignment.signers || []).find(({id}) => id === signerId);
+				if (signer?.completed !== true) actions.append(embedButton(item.id, signerId, signer?.full_name));
+			});
+			row.append(actions);
 			return row;
 		});
 		$('#assinafy-documents-list').replaceChildren(table(
-			[tr('Document'), tr('Status'), tr('Updated'), tr('ID')],
+			[tr('Document'), tr('Status'), tr('Updated'), tr('ID'), tr('Actions')],
 			rows,
 			tr('No documents match these filters.'),
 		));
@@ -599,6 +618,14 @@
 			const row = document.createElement('tr');
 			row.append(cell(item.name), cell((item.documents || []).map((doc) => `${doc.name}: ${doc.status}`).join(', ')), cell(formatDate(item.created_at)));
 			const actions = document.createElement('td');
+			(item.signing_urls || []).filter(({embedded}) => embedded === true).forEach(({signer_id: signerId}) => {
+				const documentForSigner = (item.documents || []).find((documentItem) =>
+					(documentItem.signers || []).some(({id, completed}) => id === signerId && completed !== true));
+				if (documentForSigner) {
+					const signer = documentForSigner.signers.find(({id}) => id === signerId);
+					actions.append(embedButton(documentForSigner.id, signerId, signer?.full_name));
+				}
+			});
 			const button = document.createElement('button');
 			button.type = 'button';
 			button.textContent = tr('Cancel envelope');
@@ -617,6 +644,22 @@
 		$('#assinafy-envelopes-prev').disabled = state.envelopePage === 1;
 		$('#assinafy-envelopes-next').disabled = data.items.length < 20;
 		$('#assinafy-envelopes-page').textContent = tr('Page {number}', {number: state.envelopePage});
+	}
+
+	function embedButton(documentId, signerId, name) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.textContent = tr('Open signing for {name}', {name: name || tr('recipient')});
+		button.addEventListener('click', async () => {
+			try {
+				await withBusy(button, tr('Opening…'), async () => {
+					const session = await api(`/api/documents/${encodeURIComponent(documentId)}/signers/${encodeURIComponent(signerId)}/embed-session`, {method: 'POST', body: {}});
+					$('#assinafy-embed-frame').src = session.url;
+					$('#assinafy-embed-dialog').showModal();
+				});
+			} catch (error) { report(error); }
+		});
+		return button;
 	}
 
 	function documentIdFor(contract) {
@@ -994,6 +1037,8 @@
 	$('#assinafy-refresh-webhooks').addEventListener('click', () => loadWebhooks().catch(report));
 	$('#assinafy-webhook-endpoints').addEventListener('click', (event) => endpointAction(event).catch(report));
 	$('#assinafy-webhook-deliveries').addEventListener('click', (event) => retryDelivery(event).catch(report));
+	$('#assinafy-embed-close').addEventListener('click', () => $('#assinafy-embed-dialog').close());
+	$('#assinafy-embed-dialog').addEventListener('close', () => { $('#assinafy-embed-frame').removeAttribute('src'); });
 
 	addRecipient();
 	const flashError = root.dataset.flashError;

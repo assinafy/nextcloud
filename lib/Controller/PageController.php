@@ -10,6 +10,7 @@ use OCA\Assinafy\Service\OAuthService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
 use OCP\Util;
@@ -30,9 +31,13 @@ final class PageController extends Controller
         Util::addScript(Application::APP_ID, 'app');
         Util::addStyle(Application::APP_ID, 'style');
 
-        return new TemplateResponse(Application::APP_ID, 'main', [
+        $response = new TemplateResponse(Application::APP_ID, 'main', [
             'configured' => $this->oauth->isConfigured(),
             'error' => OAuthError::message(trim((string) $this->request->getParam('error', ''))),
         ]);
+        $policy = new ContentSecurityPolicy();
+        $policy->addAllowedFrameDomain(OAuthService::APP_ORIGIN);
+        $response->setContentSecurityPolicy($policy);
+        return $response;
     }
 }

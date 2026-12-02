@@ -2,7 +2,7 @@
 
 *Português · [Read in English](README.en.md)*
 
-O Assinafy para Nextcloud envia arquivos PDF armazenados no Nextcloud para a API da Assinafy, acompanha documentos e termos de contrato e gerencia endpoints de webhook. Cada usuário conecta um workspace da Assinafy com OAuth 2.0 Authorization Code e PKCE; os tokens de acesso e de atualização ficam criptografados na configuração do Nextcloud desse usuário.
+O Assinafy para Nextcloud envia arquivos PDF armazenados no Nextcloud para a API da Assinafy, oferece assinatura por convite e incorporada, acompanha documentos e termos de contrato e gerencia endpoints de webhook. Cada usuário conecta um workspace da Assinafy com OAuth 2.0 Authorization Code e PKCE; os tokens de acesso e de atualização ficam criptografados na configuração do Nextcloud desse usuário.
 
 ## Requisitos
 
@@ -10,7 +10,7 @@ O Assinafy para Nextcloud envia arquivos PDF armazenados no Nextcloud para a API
 - PHP 8.3, 8.4 ou 8.5 com JSON, mbstring e OpenSSL
 - HTTPS no servidor Nextcloud e nos destinos de webhook
 - Um cliente OAuth público da Assinafy com a URL de retorno exibida nas Configurações de administração do Nextcloud
-- Um plano da Assinafy e permissões de membro que permitam as operações de assinatura, contratos e webhooks solicitadas
+- Um plano da Assinafy e permissões de membro que permitam as operações solicitadas de assinatura, Embed, contratos e webhooks
 
 ## Instalação
 
@@ -18,7 +18,7 @@ Quando o app estiver disponível na App Store do Nextcloud, instale o **Assinafy
 
 ```sh
 cd /caminho/para/nextcloud/apps
-tar -xzf assinafy-0.4.1.tar.gz
+tar -xzf assinafy-0.5.0.tar.gz
 php /caminho/para/nextcloud/occ app:enable assinafy
 ```
 
@@ -49,22 +49,25 @@ A integração descobre os endpoints de autorização, token, revogação e recu
 
    As verificações por e-mail e WhatsApp usam o canal de notificação correspondente. As verificações biométrica e por certificado digital podem notificar por e-mail ou WhatsApp; a notificação por WhatsApp exige um telefone brasileiro com DDD ou, de outro país, + e o código do país.
 
+   Para um signatário verificado por e-mail ou WhatsApp, **Assinar dentro do Nextcloud** habilita a assinatura incorporada. Um administrador do workspace da Assinafy precisa antes cadastrar a origem pública exata do Nextcloud; o signatário ainda confirma o código enviado pela Assinafy.
+
 6. Escolha assinatura em paralelo ou em ordem. Na assinatura em ordem, cada signatário recebe um `step` iniciado em 1. Um signatário com certificado digital que tenha cossignatários exige assinatura em ordem, para que cada signatário com certificado fique sozinho em sua etapa.
 7. Opcionalmente, adicione a mensagem aos signatários, o prazo de assinatura e os termos do ciclo de vida do contrato.
 8. Selecione **Revisar preço**. O app envia o PDF, aguarda o processamento dos metadados na Assinafy e solicita a estimativa atual da solicitação `virtual`.
 9. Revise o total de créditos, os saldos, as cobranças detalhadas, o uso de documento extra e a disponibilidade de recursos.
 10. Selecione **Enviar para assinatura**. O servidor obtém uma nova estimativa e recusa o envio quando algum componente da cobrança mudou ou os recursos são insuficientes.
-11. Para enviar vários PDFs, selecione **Enviar vários PDFs como um envelope**, informe o nome, escolha até 20 PDFs e 20 signatários e revise o preço antes de enviar. Os signatários assinam todos os PDFs em paralelo; certificado digital exige um único signatário. Use **Envelopes** para acompanhar cada documento ou cancelar os documentos não assinados. O envio de envelopes não inclui termos de contrato.
+11. Para enviar vários PDFs, selecione **Enviar vários PDFs como um envelope**, informe o nome, escolha até 20 PDFs e 20 signatários e revise o preço antes de enviar. Os signatários assinam todos os PDFs em paralelo; certificado digital exige um único signatário. Signatários incorporados por e-mail ou WhatsApp podem assinar todo o envelope dentro do Nextcloud. Use **Envelopes** para acompanhar cada documento ou cancelar os documentos não assinados. O envio de envelopes não inclui termos de contrato.
 12. Use **Documentos** para consultar o estado recente dos documentos na Assinafy.
 13. Use **Contratos** para pesquisar os termos acompanhados, editá-los, renová-los a partir do termo vigente ou encerrá-los com um motivo opcional. Toda alteração exige a pré-condição do `updated_at` atual.
 14. Use **Webhooks** para criar, pausar, retomar, excluir ou rotacionar o segredo de um endpoint de webhook; consultar as entregas recentes; e reenviar uma entrega que falhou.
+15. Em **Documentos** ou **Envelopes**, abra a ação de um signatário incorporado que ainda não concluiu. Cada ação cria uma sessão de uso único e carrega a Assinafy em um iframe.
 
 Quando a assinatura de webhooks estiver habilitada, guarde imediatamente o segredo `whsec_…` retornado. Aplicativos OAuth só o recebem quando a Assinafy o cria ou rotaciona. Os receptores devem verificar os cabeçalhos do Standard Webhooks sobre o corpo da requisição sem alterações e rejeitar carimbos de tempo antigos.
 
 ## Limites de operação
 
 - O seletor de arquivos usa a API de arquivos do Nextcloud restrita ao usuário. Um ID de arquivo fora da árvore de arquivos do usuário autenticado é rejeitado.
-- A assinatura incorporada não está disponível: a Assinafy não permite criar sessões Embed com tokens de aplicativos OAuth.
+- A Assinafy não permite que aplicativos OAuth gerenciem origens Embed. Um administrador do workspace cadastra a origem exata do Nextcloud fora desta extensão; depois, a extensão pode criar sessões curtas para signatários definidos como incorporados.
 - O envio usa `method: "virtual"`; nenhum campo de assinatura é posicionado no documento.
 - A1 e A3 são mídias de certificado ICP-Brasil do lado do signatário, tratadas pelo mesmo método `DigitalCertificate`.
 - Conflitos de e-mail, de telefone de WhatsApp ou de CPF/CNPJ de um contato interrompem o envio em vez de alterar silenciosamente um contato existente na Assinafy.

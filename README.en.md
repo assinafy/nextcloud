@@ -2,7 +2,7 @@
 
 *[Leia em português](README.md) · English*
 
-Assinafy for Nextcloud sends PDF files stored in Nextcloud to the Assinafy API, tracks documents and contract terms, and manages outbound webhook endpoints. Each user connects one Assinafy workspace with OAuth 2.0 Authorization Code and PKCE; access and refresh tokens remain encrypted in that user's Nextcloud configuration.
+Assinafy for Nextcloud sends PDF files stored in Nextcloud to the Assinafy API, supports invitation and embedded signing, tracks documents and contract terms, and manages outbound webhook endpoints. Each user connects one Assinafy workspace with OAuth 2.0 Authorization Code and PKCE; access and refresh tokens remain encrypted in that user's Nextcloud configuration.
 
 ## Requirements
 
@@ -10,7 +10,7 @@ Assinafy for Nextcloud sends PDF files stored in Nextcloud to the Assinafy API, 
 - PHP 8.3, 8.4, or 8.5 with JSON, mbstring, and OpenSSL
 - HTTPS on the Nextcloud server and on webhook destinations
 - An Assinafy OAuth public client with the callback URL shown in Nextcloud Administration settings
-- An Assinafy plan and member permissions that allow the requested signing, contract, and webhook operations
+- An Assinafy plan and member permissions that allow the requested signing, Embed, contract, and webhook operations
 
 ## Install
 
@@ -18,7 +18,7 @@ Once the app is listed in the Nextcloud App Store, install **Assinafy** from **A
 
 ```sh
 cd /path/to/nextcloud/apps
-tar -xzf assinafy-0.4.1.tar.gz
+tar -xzf assinafy-0.5.0.tar.gz
 php /path/to/nextcloud/occ app:enable assinafy
 ```
 
@@ -49,22 +49,25 @@ The integration discovers the authorization, token, revocation, and protected-re
 
    Email and WhatsApp verification use the matching notification channel. Biometric and digital-certificate verification may notify by email or WhatsApp; WhatsApp notification requires a Brazilian number with area code or, for another country, + and the country code.
 
+   For an Email- or WhatsApp-verified recipient, **Sign inside Nextcloud** marks them for embedded signing. An Assinafy workspace administrator must first register the exact public Nextcloud origin; the recipient still verifies with the code Assinafy sends.
+
 6. Choose parallel signing or ordered signing. Ordered recipients receive a one-based `step`. A digital-certificate signer with co-signers requires ordered signing so each certificate signer is alone in a signing step.
 7. Optionally add the recipient message, signing deadline, and contract lifecycle terms.
 8. Select **Review price**. The app uploads the PDF, waits for Assinafy metadata processing, and requests the current `virtual` assignment estimate.
 9. Review total credits, balances, itemized charges, extra document use, and resource availability.
 10. Select **Send for signature**. The server obtains a new estimate and rejects the send when any charge component changed or resources are insufficient.
-11. To send several PDFs, select **Send several PDFs as an envelope**, enter its name, choose up to 20 PDFs and 20 recipients, then review and send. Recipients sign every selected PDF in parallel; certificate signing requires one recipient. Use **Envelopes** to track each document or cancel unsigned documents. Envelope sends do not include contract terms.
+11. To send several PDFs, select **Send several PDFs as an envelope**, enter its name, choose up to 20 PDFs and 20 recipients, then review and send. Recipients sign every selected PDF in parallel; certificate signing requires one recipient. Embedded Email/WhatsApp recipients can sign the whole envelope inside Nextcloud. Use **Envelopes** to track each document or cancel unsigned documents. Envelope sends do not include contract terms.
 12. Use **Documents** to read recent Assinafy document state.
 13. Use **Contracts** to search tracked terms, edit them, renew from the current term, or terminate with an optional reason. Every change requires the current `updated_at` precondition.
 14. Use **Webhooks** to create, pause, resume, delete, or rotate a webhook endpoint; inspect recent deliveries; and retry a failed delivery.
+15. In **Documents** or **Envelopes**, open the action for an unfinished embedded recipient. Each action mints a single-use session and loads Assinafy in an iframe.
 
 When webhook signing is enabled, store the returned `whsec_…` secret immediately. OAuth applications receive it only when Assinafy creates it or rotates it. Receivers must verify the Standard Webhooks headers against the unmodified request body and reject stale timestamps.
 
 ## Operation boundaries
 
 - The file picker uses Nextcloud's user-scoped file API. A file ID outside the authenticated user's file tree is rejected.
-- Embedded signing is unavailable: Assinafy does not allow OAuth application tokens to create Embed sessions.
+- Assinafy does not allow OAuth applications to manage embed origins. A workspace administrator registers the exact Nextcloud origin outside this extension; the extension can then mint short-lived sessions for recipients created as embedded.
 - A send uses `method: "virtual"`; no signature fields are placed on the document.
 - A1 and A3 are signer-side ICP-Brasil certificate media handled by the same `DigitalCertificate` method.
 - Contact email conflicts, WhatsApp phone conflicts, and taxpayer-ID conflicts stop the send instead of changing an existing Assinafy contact silently.

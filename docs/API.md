@@ -155,7 +155,7 @@ Response is the Assinafy document object:
   "account_id": "d199996981dbd199996981db",
   "template_id": null,
   "name": "Service agreement.pdf",
-  "status": "processing",
+  "status": "metadata_processing",
   "artifacts": {
     "original": "https://api.assinafy.com.br/v1/documents/66b2f0e1c3a4d5e6f7a8b9c0/download/original"
   },
@@ -184,7 +184,8 @@ Single-document estimate and send routes accept 1–50 recipients with unique em
     "method": "email",
     "notification": "email",
     "phone": "",
-    "taxId": ""
+    "taxId": "",
+    "embedded": true
   },
   {
     "name": "WhatsApp Signer",
@@ -224,6 +225,8 @@ Mappings sent to Assinafy:
 
 The local notification values map to the single-entry Assinafy arrays `["Email"]` and `["Whatsapp"]`. When omitted, `notification` defaults to `whatsapp` for WhatsApp verification and `email` for every other method. A WhatsApp notification requires `phone`, regardless of verification method. CPF values are normalized to digits; CNPJ values are normalized to uppercase digits and letters. The final two CNPJ check digits must be numeric.
 
+`embedded` defaults to `false`. It may be `true` only with `email` or `whatsapp` verification. The single-document assignment estimate omits it because that upstream request does not accept the field; assignment creation and both envelope requests send `"embedded": true` for an enabled recipient.
+
 ### `POST /api/documents/{documentId}/estimate`
 
 Request:
@@ -237,7 +240,8 @@ Request:
       "method": "email",
       "notification": "email",
       "phone": "",
-      "taxId": ""
+      "taxId": "",
+      "embedded": true
     }
   ],
   "ordered": false
@@ -302,7 +306,8 @@ Request:
       "method": "email",
       "notification": "email",
       "phone": "",
-      "taxId": ""
+      "taxId": "",
+      "embedded": true
     }
   ],
   "ordered": true,
@@ -337,6 +342,7 @@ Upstream assignment payload:
       "id": "signer-resource-id",
       "verification_method": "Email",
       "notification_methods": ["Email"],
+      "embedded": true,
       "step": 1
     }
   ],
@@ -454,7 +460,7 @@ Request:
 {
   "name": "Agreement and annex",
   "documentIds": ["document-one", "document-two"],
-  "recipients": [{"name": "Example Signer", "email": "signer@example.invalid", "method": "email", "notification": "email"}],
+  "recipients": [{"name": "Example Signer", "email": "signer@example.invalid", "method": "email", "notification": "email", "embedded": true}],
   "expiresInDays": 30
 }
 ```
@@ -486,7 +492,7 @@ Upstream request to `POST /v1/accounts/{accountId}/envelopes/estimate-cost`:
 {
   "name": "Agreement and annex",
   "message": "",
-  "signers": [{"id": "signer-id", "verification_method": "Email", "notification_methods": ["Email"]}],
+  "signers": [{"id": "signer-id", "verification_method": "Email", "notification_methods": ["Email"], "embedded": true}],
   "documents": [
     {"id": "document-one", "method": "virtual", "signer_ids": ["signer-id"], "expires_at": "2026-12-24T12:00:00+00:00"},
     {"id": "document-two", "method": "virtual", "signer_ids": ["signer-id"], "expires_at": "2026-12-24T12:00:00+00:00"}
@@ -502,7 +508,7 @@ Request uses the estimate fields plus the required `quoteId` and optional messag
 {
   "name": "Agreement and annex",
   "documentIds": ["document-one", "document-two"],
-  "recipients": [{"name": "Example Signer", "email": "signer@example.invalid", "method": "email", "notification": "email"}],
+  "recipients": [{"name": "Example Signer", "email": "signer@example.invalid", "method": "email", "notification": "email", "embedded": true}],
   "expiresInDays": 30,
   "quoteId": "sha256-hex-value",
   "message": "Please review both PDFs."
@@ -524,7 +530,7 @@ Response is the Assinafy envelope object. Each entry has its own document status
     {"id": "document-two", "position": 2, "name": "annex.pdf", "status": "pending_signature", "artifacts": {}, "signers": [{"id": "signer-id", "full_name": "Example Signer", "email": "signer@example.invalid", "whatsapp_phone_number": null, "completed": false, "signed_at": null}]}
   ],
   "counts": {"pending_signature": 2},
-  "signing_urls": [{"signer_id": "signer-id", "url": "https://app.assinafy.com.br/sign/example"}],
+  "signing_urls": [{"signer_id": "signer-id", "url": null, "embedded": true}],
   "created_at": "2026-11-24T12:00:00Z"
 }
 ```
@@ -546,7 +552,30 @@ No request body. Cancels documents that can still be cancelled; completed docume
 
 ### Embedded signing
 
-There are no Embed routes in this extension. Assinafy does not permit OAuth application tokens to manage embed origins or mint embed sessions. Signers use the invitations sent by Assinafy.
+Assinafy does not permit OAuth applications to manage embed origins. Before using this feature, an Assinafy workspace administrator must register the exact public Nextcloud origin (scheme, host, and optional port) outside this extension. The workspace plan must include Embed.
+
+An email- or WhatsApp-verified recipient sent with `"embedded": true` has `url: null` and `embedded: true` in `signing_urls`. The Documents and Envelopes tables show an action for each unfinished embedded recipient.
+
+### `POST /api/documents/{documentId}/signers/{signerId}/embed-session`
+
+Request:
+
+```json
+{}
+```
+
+The server reads the document, verifies that its assignment marks this signer as embedded, and calls `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/embed-sessions`. It accepts only a returned HTTPS URL on `https://app.assinafy.com.br`.
+
+Response:
+
+```json
+{
+  "url": "https://app.assinafy.com.br/embed/synthetic-session-token",
+  "expires_at": "2026-12-02T12:05:00Z"
+}
+```
+
+The bundled interface immediately loads `url` in an iframe. The token is single-use and must be opened within five minutes, so closing and reopening the signing view creates a new session. For an envelope, the session lists every document still waiting for that signer. The recipient still verifies with the code Assinafy sends through the selected notification channel. The local route returns `409 embed_unavailable` when the document has no assignment or the signer is not embedded. Assinafy may return `403 PlanRestricted`, `409 already_signed`, `409 document_not_ready`, `409 document_unavailable`, `409 embed_origins_missing`, or `429` after 30 sessions for one signer in an hour.
 
 ## Contract lifecycle
 

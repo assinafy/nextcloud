@@ -19,6 +19,7 @@ return [
         ['name' => 'api#estimateEnvelope', 'url' => '/api/envelopes/estimate', 'verb' => 'POST'],
         ['name' => 'api#sendEnvelope', 'url' => '/api/envelopes/send', 'verb' => 'POST'],
         ['name' => 'api#cancelEnvelope', 'url' => '/api/envelopes/{envelopeId}/cancel', 'verb' => 'PUT'],
+        ['name' => 'api#createEmbedSession', 'url' => '/api/documents/{documentId}/signers/{signerId}/embed-session', 'verb' => 'POST'],
         ['name' => 'api#contracts', 'url' => '/api/contracts', 'verb' => 'GET'],
         ['name' => 'api#saveContract', 'url' => '/api/documents/{documentId}/contract', 'verb' => 'PUT'],
         ['name' => 'api#renewContract', 'url' => '/api/documents/{documentId}/contract/renew', 'verb' => 'POST'],

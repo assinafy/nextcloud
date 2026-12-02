@@ -21,6 +21,7 @@ final class DomainTest extends TestCase
     {
         $operations = [
             static fn () => Recipient::fromArray(['name' => ['unexpected']]),
+            static fn () => Recipient::fromArray(['embedded' => ['unexpected']]),
             static fn () => ContractInput::sanitize(['counterparty_name' => ['unexpected']]),
             static fn () => WebhookInput::sanitize(['name' => ['unexpected']], true),
             static fn () => WebhookInput::sanitize(['events' => [['unexpected']]], true),
@@ -86,6 +87,26 @@ final class DomainTest extends TestCase
             'method' => 'email',
             'notification' => 'whatsapp',
             'phone' => '+55 11 99999-9999',
+        ]);
+    }
+
+    #[Test]
+    public function embeddedSigningAcceptsOnlyEmailOrWhatsappVerification(): void
+    {
+        self::assertTrue(Recipient::fromArray([
+            'name' => 'Embedded Signer',
+            'email' => 'embedded@example.invalid',
+            'method' => 'email',
+            'embedded' => true,
+        ])->embedded);
+
+        $this->expectException(AssinafyException::class);
+        Recipient::fromArray([
+            'name' => 'Biometric Signer',
+            'email' => 'biometric@example.invalid',
+            'method' => 'biometric',
+            'taxId' => '111.444.777-35',
+            'embedded' => true,
         ]);
     }
 

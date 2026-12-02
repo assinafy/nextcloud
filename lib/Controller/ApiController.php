@@ -139,6 +139,13 @@ final class ApiController extends Controller
     }
 
     #[NoAdminRequired]
+    #[UserRateLimit(limit: 30, period: 60)]
+    public function createEmbedSession(string $documentId, string $signerId): DataResponse
+    {
+        return $this->run(fn (): array => $this->client->createEmbedSession($documentId, $signerId));
+    }
+
+    #[NoAdminRequired]
     public function contracts(): DataResponse
     {
         return $this->run(fn (): array => ['items' => $this->client->contracts($this->request->getParams())]);

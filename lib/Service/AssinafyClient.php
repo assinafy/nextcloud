@@ -89,7 +89,9 @@ final class AssinafyClient
 
         $signers = [];
         foreach ($recipients as $index => $recipient) {
-            $signers[] = ['id' => $this->resolveSigner($recipient)] + $recipient->terms($ordered ? $index + 1 : null);
+            $signers[] = ['id' => $this->resolveSigner($recipient)]
+                + $recipient->terms($ordered ? $index + 1 : null)
+                + ($recipient->embedded ? ['embedded' => true] : []);
         }
         $assignment = $this->request('POST', '/documents/' . rawurlencode($documentId) . '/assignments', json: [
             'method' => 'virtual',
@@ -159,6 +161,43 @@ final class AssinafyClient
         return $this->request('PUT', $this->accountPath('/envelopes/' . rawurlencode($envelopeId) . '/cancel'));
     }
 
+    /** @return array{url: string, expires_at?: string} */
+    public function createEmbedSession(string $documentId, string $signerId): array
+    {
+        $document = $this->request('GET', '/documents/' . rawurlencode($documentId));
+        $assignment = $document['assignment'] ?? null;
+        if (!is_array($assignment)) {
+            throw new AssinafyException('The document has no signing request.', 409, 'embed_unavailable');
+        }
+        $assignmentId = $this->id($assignment, 'assignment');
+        $signingUrls = $assignment['signing_urls'] ?? [];
+        if (!is_array($signingUrls)) {
+            throw new AssinafyException('Assinafy returned an invalid assignment.', 502, 'invalid_response');
+        }
+        $embedded = false;
+        foreach ($signingUrls as $signingUrl) {
+            if (is_array($signingUrl) && ($signingUrl['signer_id'] ?? null) === $signerId && ($signingUrl['embedded'] ?? false) === true) {
+                $embedded = true;
+                break;
+            }
+        }
+        if (!$embedded) {
+            throw new AssinafyException('This recipient is not enabled for embedded signing.', 409, 'embed_unavailable');
+        }
+
+        $session = $this->request(
+            'POST',
+            '/documents/' . rawurlencode($documentId) . '/assignments/' . rawurlencode($assignmentId)
+                . '/signers/' . rawurlencode($signerId) . '/embed-sessions',
+        );
+        $url = $session['url'] ?? null;
+        $expiresAt = $session['expires_at'] ?? null;
+        if (!is_string($url) || OAuthService::origin($url) !== OAuthService::APP_ORIGIN || ($expiresAt !== null && !is_string($expiresAt))) {
+            throw new AssinafyException('Assinafy returned an invalid embedded signing URL.', 502, 'invalid_response');
+        }
+        return ['url' => $url] + ($expiresAt === null ? [] : ['expires_at' => $expiresAt]);
+    }
+
     /** @param array<array-key, mixed> $estimate */
     private function checkQuote(array $estimate, string $quoteId): void
     {
@@ -205,7 +244,12 @@ final class AssinafyClient
                 throw new AssinafyException('The document is still processing or has already been sent.', 409, 'document_not_ready');
             }
         }
-        $signers = array_map(fn (Recipient $recipient): array => ['id' => $this->resolveSigner($recipient)] + $recipient->terms(), $recipients);
+        $signers = array_map(
+            fn (Recipient $recipient): array => ['id' => $this->resolveSigner($recipient)]
+                + $recipient->terms()
+                + ($recipient->embedded ? ['embedded' => true] : []),
+            $recipients,
+        );
         return [
             'name' => $name,
             'message' => trim($message),
