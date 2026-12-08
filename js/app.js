@@ -11,7 +11,15 @@
 		return Number.isNaN(date.valueOf()) ? String(input) : new Intl.DateTimeFormat(language, {dateStyle: 'medium'}).format(date);
 	};
 	const endsSession = (status, code) => status === 401 && (code === 'session_expired' || code === 'not_connected');
-	if (typeof module !== 'undefined' && module.exports) module.exports = {formatDate, endsSession};
+	const tabIndexForKey = (current, length, key) => {
+		if (current < 0 || length < 1) return null;
+		if (key === 'ArrowRight') return (current + 1) % length;
+		if (key === 'ArrowLeft') return (current - 1 + length) % length;
+		if (key === 'Home') return 0;
+		if (key === 'End') return length - 1;
+		return null;
+	};
+	if (typeof module !== 'undefined' && module.exports) module.exports = {formatDate, endsSession, tabIndexForKey};
 
 	const root = typeof document === 'undefined' ? null : document.getElementById('assinafy-app');
 	if (!root) return;
@@ -153,7 +161,7 @@
 		});
 		if (state.connected) {
 			$('.assinafy-tabs').hidden = false;
-			$('[data-panel-content="send"]').hidden = false;
+			changePanel('send').catch(report);
 			$('#assinafy-connection-state').textContent = tr('Connected');
 			$('#assinafy-connection-state').className = 'assinafy-status is-connected';
 			$('#assinafy-connection-copy').textContent = tr('{workspace} · {user}', {
@@ -963,6 +971,7 @@
 			const active = tab.dataset.panel === panel;
 			tab.classList.toggle('is-active', active);
 			tab.setAttribute('aria-selected', active ? 'true' : 'false');
+			tab.tabIndex = active ? 0 : -1;
 		});
 		$$('[data-panel-content]').forEach((content) => { content.hidden = content.dataset.panelContent !== panel; });
 		if (panel === 'documents') await loadDocuments();
@@ -987,6 +996,15 @@
 	$('.assinafy-tabs').addEventListener('click', (event) => {
 		const tab = event.target.closest('[data-panel]');
 		if (tab) changePanel(tab.dataset.panel).catch(report);
+	});
+	$('.assinafy-tabs').addEventListener('keydown', (event) => {
+		const tabs = $$('.assinafy-tab', event.currentTarget);
+		const current = event.target.closest('.assinafy-tab');
+		const next = tabIndexForKey(tabs.indexOf(current), tabs.length, event.key);
+		if (next === null) return;
+		event.preventDefault();
+		tabs[next].focus();
+		changePanel(tabs[next].dataset.panel).catch(report);
 	});
 	$('#assinafy-folder-up').addEventListener('click', () => loadFiles(state.folder.split('/').slice(0, -1).join('/')).catch(report));
 	$('#assinafy-envelope-mode').addEventListener('change', () => {

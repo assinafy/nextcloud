@@ -146,7 +146,7 @@ Request:
 
 The file ID must resolve to one PDF in the current user's tree and its size must be 1 byte–25 MB. The server uploads it as multipart field `file` to `POST /v1/accounts/{accountId}/documents` and changes its name to `Service agreement.pdf` when necessary.
 
-Response is the Assinafy document object:
+Response is the Assinafy document object with signing-link fields omitted:
 
 ```json
 {
@@ -161,7 +161,6 @@ Response is the Assinafy document object:
   },
   "assignment": null,
   "is_closed": false,
-  "signing_url": null,
   "verification_code": null,
   "verification_url": null,
   "decline_reason": null,
@@ -388,7 +387,6 @@ Response:
     "signing_urls": [
       {
         "signer_id": "signer-resource-id",
-        "url": "https://api.assinafy.com.br/v1/sign/example?email=signer%40example.invalid",
         "embedded": false
       }
     ]
@@ -530,7 +528,7 @@ Response is the Assinafy envelope object. Each entry has its own document status
     {"id": "document-two", "position": 2, "name": "annex.pdf", "status": "pending_signature", "artifacts": {}, "signers": [{"id": "signer-id", "full_name": "Example Signer", "email": "signer@example.invalid", "whatsapp_phone_number": null, "completed": false, "signed_at": null}]}
   ],
   "counts": {"pending_signature": 2},
-  "signing_urls": [{"signer_id": "signer-id", "url": null, "embedded": true}],
+  "signing_urls": [{"signer_id": "signer-id", "embedded": true}],
   "created_at": "2026-11-24T12:00:00Z"
 }
 ```
@@ -554,7 +552,7 @@ No request body. Cancels documents that can still be cancelled; completed docume
 
 Assinafy does not permit OAuth applications to manage embed origins. Before using this feature, an Assinafy workspace administrator must register the exact public Nextcloud origin (scheme, host, and optional port) outside this extension. The workspace plan must include Embed.
 
-An email- or WhatsApp-verified recipient sent with `"embedded": true` has `url: null` and `embedded: true` in `signing_urls`. The Documents and Envelopes tables show an action for each unfinished embedded recipient.
+An email- or WhatsApp-verified recipient sent with `"embedded": true` has `embedded: true` in `signing_urls`. The local API removes `signing_url` and every `signing_urls[].url` from Assinafy responses. The Documents and Envelopes tables use the remaining signer binding to show an action for each unfinished embedded recipient; only the newly created Embed session URL is returned to the browser.
 
 ### `POST /api/documents/{documentId}/signers/{signerId}/embed-session`
 

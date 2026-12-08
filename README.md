@@ -18,7 +18,7 @@ Quando o app estiver disponível na App Store do Nextcloud, instale o **Assinafy
 
 ```sh
 cd /caminho/para/nextcloud/apps
-tar -xzf assinafy-0.5.0.tar.gz
+tar -xzf assinafy-0.5.1.tar.gz
 php /caminho/para/nextcloud/occ app:enable assinafy
 ```
 

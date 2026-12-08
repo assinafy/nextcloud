@@ -24,15 +24,15 @@ declare(strict_types=1);
 
 	<div id="assinafy-live" class="assinafy-live" aria-live="polite"></div>
 
-	<nav class="assinafy-tabs" aria-label="<?php p($l->t('Assinafy work areas')); ?>">
-		<button type="button" class="assinafy-tab is-active" data-panel="send" aria-selected="true"><?php p($l->t('Send')); ?></button>
-		<button type="button" class="assinafy-tab" data-panel="documents" aria-selected="false"><?php p($l->t('Documents')); ?></button>
-		<button type="button" class="assinafy-tab" data-panel="envelopes" aria-selected="false"><?php p($l->t('Envelopes')); ?></button>
-		<button type="button" class="assinafy-tab" data-panel="contracts" aria-selected="false"><?php p($l->t('Contracts')); ?></button>
-		<button type="button" class="assinafy-tab" data-panel="webhooks" aria-selected="false"><?php p($l->t('Webhooks')); ?></button>
+	<nav class="assinafy-tabs" role="tablist" aria-label="<?php p($l->t('Assinafy work areas')); ?>">
+		<button id="assinafy-tab-send" type="button" class="assinafy-tab is-active" role="tab" data-panel="send" aria-controls="assinafy-panel-send" aria-selected="true" tabindex="0"><?php p($l->t('Send')); ?></button>
+		<button id="assinafy-tab-documents" type="button" class="assinafy-tab" role="tab" data-panel="documents" aria-controls="assinafy-panel-documents" aria-selected="false" tabindex="-1"><?php p($l->t('Documents')); ?></button>
+		<button id="assinafy-tab-envelopes" type="button" class="assinafy-tab" role="tab" data-panel="envelopes" aria-controls="assinafy-panel-envelopes" aria-selected="false" tabindex="-1"><?php p($l->t('Envelopes')); ?></button>
+		<button id="assinafy-tab-contracts" type="button" class="assinafy-tab" role="tab" data-panel="contracts" aria-controls="assinafy-panel-contracts" aria-selected="false" tabindex="-1"><?php p($l->t('Contracts')); ?></button>
+		<button id="assinafy-tab-webhooks" type="button" class="assinafy-tab" role="tab" data-panel="webhooks" aria-controls="assinafy-panel-webhooks" aria-selected="false" tabindex="-1"><?php p($l->t('Webhooks')); ?></button>
 	</nav>
 
-	<section id="assinafy-panel-send" class="assinafy-panel" data-panel-content="send">
+	<section id="assinafy-panel-send" class="assinafy-panel" role="tabpanel" aria-labelledby="assinafy-tab-send" data-panel-content="send" tabindex="0">
 		<form id="assinafy-send-form">
 			<label class="assinafy-check"><input id="assinafy-envelope-mode" type="checkbox"><span><?php p($l->t('Send several PDFs as an envelope')); ?></span></label>
 			<p><?php p($l->t('Envelopes send up to 20 PDFs to the same recipients in parallel. Certificate signing requires a single recipient.')); ?></p>
@@ -106,7 +106,7 @@ declare(strict_types=1);
 		</form>
 	</section>
 
-	<section id="assinafy-panel-documents" class="assinafy-panel" data-panel-content="documents" hidden>
+	<section id="assinafy-panel-documents" class="assinafy-panel" role="tabpanel" aria-labelledby="assinafy-tab-documents" data-panel-content="documents" tabindex="0" hidden>
 		<div class="assinafy-panel-heading">
 			<div><h2><?php p($l->t('Documents')); ?></h2><p><?php p($l->t('Recent documents from the connected Assinafy workspace.')); ?></p></div>
 			<button id="assinafy-refresh-documents" type="button"><?php p($l->t('Refresh')); ?></button>
@@ -123,7 +123,7 @@ declare(strict_types=1);
 		</div>
 	</section>
 
-	<section id="assinafy-panel-envelopes" class="assinafy-panel" data-panel-content="envelopes" hidden>
+	<section id="assinafy-panel-envelopes" class="assinafy-panel" role="tabpanel" aria-labelledby="assinafy-tab-envelopes" data-panel-content="envelopes" tabindex="0" hidden>
 		<div class="assinafy-panel-heading">
 			<h2><?php p($l->t('Envelopes')); ?></h2>
 			<button id="assinafy-refresh-envelopes" type="button"><?php p($l->t('Refresh')); ?></button>
@@ -136,7 +136,7 @@ declare(strict_types=1);
 		</div>
 	</section>
 
-	<section id="assinafy-panel-contracts" class="assinafy-panel" data-panel-content="contracts" hidden>
+	<section id="assinafy-panel-contracts" class="assinafy-panel" role="tabpanel" aria-labelledby="assinafy-tab-contracts" data-panel-content="contracts" tabindex="0" hidden>
 		<div class="assinafy-panel-heading">
 			<div><h2><?php p($l->t('Contract lifecycle')); ?></h2><p><?php p($l->t('Review terms, renew active contracts, or record a termination.')); ?></p></div>
 			<button id="assinafy-refresh-contracts" type="button"><?php p($l->t('Refresh')); ?></button>
@@ -184,7 +184,7 @@ declare(strict_types=1);
 		</form>
 	</section>
 
-	<section id="assinafy-panel-webhooks" class="assinafy-panel" data-panel-content="webhooks" hidden>
+	<section id="assinafy-panel-webhooks" class="assinafy-panel" role="tabpanel" aria-labelledby="assinafy-tab-webhooks" data-panel-content="webhooks" tabindex="0" hidden>
 		<div class="assinafy-panel-heading">
 			<div><h2><?php p($l->t('Webhooks')); ?></h2><p><?php p($l->t('Manage Assinafy event destinations and retry failed deliveries.')); ?></p></div>
 			<button id="assinafy-refresh-webhooks" type="button"><?php p($l->t('Refresh')); ?></button>

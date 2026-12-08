@@ -48,6 +48,35 @@ final class AssinafyClientTest extends TestCase
     }
 
     #[Test]
+    public function conflictingSavedContactsStopBeforeAssignmentCreation(): void
+    {
+        $cases = [
+            [serviceTestRecipients()[0], ['email' => 'signer@example.invalid', 'full_name' => 'Different Signer']],
+            [
+                array_replace(serviceTestRecipients()[0], ['method' => 'whatsapp', 'notification' => 'whatsapp', 'phone' => '+5511999999999']),
+                ['email' => 'signer@example.invalid', 'full_name' => 'Example Signer', 'whatsapp_phone_number' => '+5511888888888'],
+            ],
+            [
+                array_replace(serviceTestRecipients()[0], ['method' => 'biometric', 'taxId' => '11144477735']),
+                ['email' => 'signer@example.invalid', 'full_name' => 'Example Signer', 'government_id' => '11222333000181'],
+            ],
+        ];
+
+        foreach ($cases as [$recipient, $match]) {
+            [$api, $http] = $this->client([
+                $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([$match]),
+            ]);
+            try {
+                $api->send('doc', [$recipient], false, Quote::fingerprint(serviceTestEstimate()), '', 30, []);
+                self::fail('A conflicting saved contact reached assignment creation.');
+            } catch (AssinafyException $error) {
+                self::assertSame('contact_conflict', $error->errorCode());
+                self::assertCount(3, $http->requests);
+            }
+        }
+    }
+
+    #[Test]
     public function paidSendPreservesPartialContractFailure(): void
     {
         [$api] = $this->client([
@@ -116,6 +145,29 @@ final class AssinafyClientTest extends TestCase
         ]);
         $this->expectException(AssinafyException::class);
         $api->createEmbedSession('document-test', 'signer-test');
+    }
+
+    #[Test]
+    public function browserResponsesOmitSigningLinksButPreserveEmbedState(): void
+    {
+        [$api] = $this->client([serviceTestApiResponse([[
+            'id' => 'document-test',
+            'signing_url' => 'https://api.assinafy.com.br/v1/sign/document-test',
+            'artifacts' => ['original' => 'https://api.assinafy.com.br/v1/documents/document-test/download/original'],
+            'assignment' => [
+                'signing_urls' => [[
+                    'signer_id' => 'signer-test',
+                    'url' => 'https://api.assinafy.com.br/v1/sign/document-test?email=signer%40example.invalid',
+                    'embedded' => false,
+                ]],
+            ],
+        ]])]);
+
+        $document = $api->documents('', '', 1)[0];
+        self::assertArrayNotHasKey('signing_url', $document);
+        self::assertArrayNotHasKey('url', $document['assignment']['signing_urls'][0]);
+        self::assertFalse($document['assignment']['signing_urls'][0]['embedded']);
+        self::assertArrayHasKey('original', $document['artifacts']);
     }
 
     #[Test]

@@ -69,7 +69,7 @@ After the release commit and `v<version>` tag:
 make package
 ```
 
-The command uses `git archive`, so only committed files enter `build/assinafy-<version>.tar.gz`; `.gitattributes` keeps tests, CI, and development tooling out. The archive has one `assinafy/` root. When `~/.nextcloud/certificates/assinafy.key` and `assinafy.crt` exist (or `ASSINAFY_SIGNING_KEY` and `ASSINAFY_SIGNING_CERTIFICATE` point to them), the script signs the code with `occ integrity:sign-app` in a throwaway `nextcloud:31-apache` container, which writes `appinfo/signature.json`, and writes the archive signature for the App Store upload to `build/assinafy-<version>.tar.gz.sig`. Without them it builds an unsigned archive that the App Store rejects.
+The command uses `git archive`, so only committed files enter `build/assinafy-<version>.tar.gz`; `.gitattributes` keeps tests, CI, and development tooling out. The archive has one `assinafy/` root. When `~/.nextcloud/certificates/assinafy.key` and `assinafy.crt` exist (or `ASSINAFY_SIGNING_KEY` and `ASSINAFY_SIGNING_CERTIFICATE` point to them), the script runs `occ integrity:sign-app` without network access in a digest-pinned Nextcloud 31 container. Only the generated `appinfo/signature.json` is added to the committed archive before the App Store archive signature is written to `build/assinafy-<version>.tar.gz.sig`. `ASSINAFY_SIGNING_IMAGE` may select another reviewed image only through an immutable SHA-256 reference. Without the key and certificate, the script builds an unsigned archive that the App Store rejects.
 
 The certificate comes from a pull request with `assinafy.csr` to `nextcloud/app-certificate-requests`. Register the app once at `apps.nextcloud.com/developer/apps/new` with the certificate and the signature printed by:
 

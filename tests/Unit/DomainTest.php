@@ -166,23 +166,38 @@ final class DomainTest extends TestCase
     {
         $first = [
             'documents' => 1,
-            'credits' => 0.9,
+            'credits' => 1.35,
             'needs_extra_document' => true,
             'extra_document_cost' => 1.0,
-            'total_credits' => 1.9,
+            'total_credits' => 2.35,
             'has_sufficient_resources' => true,
-            'breakdown' => [['code' => 'NotificationWhatsapp', 'name' => 'WhatsApp', 'quantity' => 2, 'cost' => 0.9]],
+            'breakdown' => [
+                ['code' => 'NotificationWhatsapp', 'name' => 'WhatsApp', 'quantity' => 2, 'cost' => 0.9, 'unit_cost' => 0.45],
+                ['code' => 'DigitalCertificate', 'name' => 'Certificate', 'quantity' => 1, 'cost' => 0.45, 'unit_cost' => 0.45],
+            ],
         ];
         $reordered = $first;
         $reordered['breakdown'] = array_reverse($first['breakdown']);
-        $changed = $first;
-        $changed['breakdown'][0]['quantity'] = 3;
-        $allowanceChanged = $first;
-        $allowanceChanged['needs_extra_document'] = false;
 
         self::assertSame(Quote::fingerprint($first), Quote::fingerprint($reordered));
-        self::assertNotSame(Quote::fingerprint($first), Quote::fingerprint($changed));
-        self::assertNotSame(Quote::fingerprint($first), Quote::fingerprint($allowanceChanged));
+        foreach (
+            [
+                ['documents', 2],
+                ['credits', 1.36],
+                ['needs_extra_document', false],
+                ['extra_document_cost', 1.1],
+                ['total_credits', 2.36],
+            ] as [$field, $value]
+        ) {
+            $changed = $first;
+            $changed[$field] = $value;
+            self::assertNotSame(Quote::fingerprint($first), Quote::fingerprint($changed));
+        }
+        foreach (['code' => 'Other', 'name' => 'Other', 'quantity' => 3, 'cost' => 0.91, 'unit_cost' => 0.46] as $field => $value) {
+            $changed = $first;
+            $changed['breakdown'][0][$field] = $value;
+            self::assertNotSame(Quote::fingerprint($first), Quote::fingerprint($changed));
+        }
     }
 
     #[Test]

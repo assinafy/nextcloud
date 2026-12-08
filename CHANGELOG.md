@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file. The format follows Keep a Changelog and the project uses Semantic Versioning.
 
+## [0.5.1] - 2026-12-08
+
+### Fixed
+
+- Work-area tabs support standard keyboard navigation and return to the Send panel after reconnection.
+- Signing links are removed from local API responses; only a newly created Embed session URL reaches the browser.
+- Release packaging uses an immutable offline signing image and builds the published archive from committed files plus the generated Nextcloud integrity signature.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added
@@ -87,6 +95,7 @@ First public release.
 - Responsive English interface and Brazilian Portuguese localization.
 - Administration settings, automated checks, release packaging, and operator documentation.
 
+[0.5.1]: https://github.com/assinafy/nextcloud/releases/tag/v0.5.1
 [0.5.0]: https://github.com/assinafy/nextcloud/releases/tag/v0.5.0
 [0.4.1]: https://github.com/assinafy/nextcloud/releases/tag/v0.4.1
 [0.4.0]: https://github.com/assinafy/nextcloud/releases/tag/v0.4.0

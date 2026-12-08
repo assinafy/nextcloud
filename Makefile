@@ -7,6 +7,7 @@ check:
 	composer test
 	@if [ -x vendor/bin/phpunit ]; then composer test:phpunit; fi
 	@if [ -x vendor/bin/psalm.phar ]; then composer psalm; fi
+	sh -n scripts/package.sh
 	node --check js/app.js
 	node --check js/admin.js
 	node --check l10n/pt_BR.js

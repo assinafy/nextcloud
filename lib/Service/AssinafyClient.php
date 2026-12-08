@@ -516,7 +516,7 @@ final class AssinafyClient
             if (!is_array($data)) {
                 throw new AssinafyException('Assinafy returned an invalid response.', 502, 'invalid_response');
             }
-            return $data;
+            return $this->withoutSigningLinks($data);
         }
         throw new AssinafyException('Your Assinafy session expired. Connect again.', 401, 'session_expired');
     }
@@ -533,6 +533,29 @@ final class AssinafyClient
         } catch (JsonException) {
             return null;
         }
+    }
+
+    /** @param array<array-key, mixed> $data @return array<array-key, mixed> */
+    private function withoutSigningLinks(array $data): array
+    {
+        unset($data['signing_url']);
+        foreach ($data as $key => $value) {
+            if (!is_array($value)) {
+                continue;
+            }
+            if ($key === 'signing_urls') {
+                foreach ($value as $index => $entry) {
+                    if (is_array($entry)) {
+                        unset($entry['url']);
+                        $value[$index] = $this->withoutSigningLinks($entry);
+                    }
+                }
+            } else {
+                $value = $this->withoutSigningLinks($value);
+            }
+            $data[$key] = $value;
+        }
+        return $data;
     }
 
     /**
