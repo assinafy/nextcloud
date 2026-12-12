@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\Assinafy\Domain;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use OCA\Assinafy\Exception\AssinafyException;
 
 final class ContractInput
@@ -17,7 +18,30 @@ final class ContractInput
      * @param array<string, mixed> $input
      * @return array<string, mixed>
      */
-    public static function sanitize(array $input, bool $allowEmpty = false): array
+    public static function initialTerms(array $input, int $now): array
+    {
+        $terms = self::sanitize($input);
+        if (isset($terms['updated_at'])) {
+            throw new AssinafyException('Omit the update timestamp when creating contract terms.');
+        }
+        $status = $terms['status'] ?? null;
+        if (in_array($status, ['expired', 'terminated'], true) && !isset($terms['end_date'])) {
+            throw new AssinafyException('A closed contract requires an end date.');
+        }
+        if ($status === 'expired') {
+            $today = (new DateTimeImmutable('@' . $now))->setTimezone(new DateTimeZone('America/Sao_Paulo'));
+            if ($terms['end_date'] >= $today->format('Y-m-d')) {
+                throw new AssinafyException('An expired contract requires an end date in the past.');
+            }
+        }
+        return $terms;
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public static function sanitize(array $input): array
     {
         foreach (['counterparty_name', 'counterparty_taxpayer_id', 'start_date', 'end_date', 'currency', 'status', 'owner_id', 'updated_at'] as $key) {
             if (isset($input[$key]) && !is_string($input[$key])) {
@@ -35,10 +59,10 @@ final class ContractInput
             }
         }
         if (isset($output['counterparty_taxpayer_id'])) {
-            if (!TaxId::isValid((string) $output['counterparty_taxpayer_id'])) {
+            if (!TaxId::isValid($output['counterparty_taxpayer_id'])) {
                 throw new AssinafyException('The counterparty taxpayer ID must be a valid CPF or CNPJ.');
             }
-            $output['counterparty_taxpayer_id'] = TaxId::normalize((string) $output['counterparty_taxpayer_id']);
+            $output['counterparty_taxpayer_id'] = TaxId::normalize($output['counterparty_taxpayer_id']);
         }
         foreach (self::DATES as $key) {
             if (array_key_exists($key, $input)) {
@@ -109,7 +133,7 @@ final class ContractInput
             $output['updated_at'] = $updated;
         }
 
-        if (!$allowEmpty && $output === []) {
+        if ($output === []) {
             throw new AssinafyException('Enter at least one contract term.');
         }
         return $output;

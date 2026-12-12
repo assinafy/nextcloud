@@ -27,9 +27,94 @@ require_once dirname(__DIR__) . '/ServiceChecks.php';
 final class AssinafyClientTest extends TestCase
 {
     #[Test]
-    public function allVerificationAndNotificationPairsReachThePaidAssignment(): void
+    public function paidWritesRequireAResourceInTheResponse(): void
     {
-        foreach ([['email', 'email', 'Email'], ['whatsapp', 'whatsapp', 'Whatsapp'], ['biometric', 'email', 'IdDocumentFaceMatchBasic'], ['biometric', 'whatsapp', 'IdDocumentFaceMatchBasic'], ['certificate', 'email', 'DigitalCertificate'], ['certificate', 'whatsapp', 'DigitalCertificate']] as [$method, $channel, $upstream]) {
+        foreach ([new ServiceTestResponse(200, ''), serviceTestApiResponse([]), serviceTestApiResponse(['id' => ''])] as $response) {
+            [$api, $http] = $this->client([
+                $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
+                serviceTestApiResponse(['id' => 'signer-test']), $response,
+            ]);
+            try {
+                $api->send('doc', serviceTestRecipients(), false, Quote::fingerprint(serviceTestEstimate()), '', 30, ['value' => 100]);
+                self::fail('An unconfirmed assignment was reported as sent.');
+            } catch (AssinafyException $error) {
+                self::assertSame('invalid_response', $error->errorCode());
+                self::assertCount(5, $http->requests);
+            }
+        }
+        [$api] = $this->client([
+            $this->ready(), serviceTestApiResponse([]), serviceTestApiResponse(['id' => 'signer-test']),
+            serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
+        ]);
+        $this->expectException(AssinafyException::class);
+        $api->sendEnvelope('Agreement', ['doc'], serviceTestRecipients(), Quote::fingerprint(serviceTestEstimate()), '', 30);
+    }
+
+    #[Test]
+    public function invalidSigningInputStopsBeforeAnyRemoteWork(): void
+    {
+        [$api, $http] = $this->client([]);
+        $recipients = serviceTestRecipients();
+        $operations = [
+            fn () => $api->estimate('doc', ['one' => $recipients[0]], false),
+            fn () => $api->estimateEnvelope('Agreement', ['doc', 'DOC'], $recipients, 30),
+            fn () => $api->send('doc', $recipients, false, '', '', 30, ['updated_at' => '2026-01-01T00:00:00Z']),
+            fn () => $api->send('doc', $recipients, false, '', '', 30, ['status' => 'terminated']),
+            fn () => $api->send('doc', $recipients, false, '', '', 30, ['status' => 'expired', 'end_date' => '2099-12-01']),
+            fn () => $api->saveContract('doc', ['status' => 'expired', 'updated_at' => '2026-01-01T00:00:00Z']),
+            fn () => $api->contracts(['status' => ['active']]),
+            fn () => $api->webhookDeliveries(['delivered' => ['false']]),
+        ];
+        foreach ($operations as $operation) {
+            try {
+                $operation();
+                self::fail('Invalid input was accepted.');
+            } catch (AssinafyException $error) {
+                self::assertSame(400, $error->httpStatus());
+                self::assertSame([], $http->requests);
+            }
+        }
+    }
+
+    #[Test]
+    public function insufficientResourcesBlockBothSends(): void
+    {
+        $estimate = ['has_sufficient_resources' => false] + serviceTestEstimate();
+        $quote = Quote::fingerprint($estimate);
+        foreach ([false, true] as $envelope) {
+            $responses = [$this->ready()];
+            if ($envelope) {
+                $responses[] = serviceTestApiResponse([]);
+                $responses[] = serviceTestApiResponse(['id' => 'signer-test']);
+            }
+            $responses[] = serviceTestApiResponse($estimate);
+            [$api, $http] = $this->client($responses);
+            try {
+                if ($envelope) {
+                    $api->sendEnvelope('Agreement', ['doc'], serviceTestRecipients(), $quote, '', 30);
+                } else {
+                    $api->send('doc', serviceTestRecipients(), false, $quote, '', 30, []);
+                }
+                self::fail('Send proceeded without resources.');
+            } catch (AssinafyException $error) {
+                self::assertSame('insufficient_resources', $error->errorCode());
+                self::assertCount(count($responses), $http->requests);
+            }
+        }
+    }
+
+    #[Test]
+    public function allVerificationAndNotificationPairsReachAssignmentsAndEnvelopes(): void
+    {
+        $pairs = [
+            ['email', 'email', 'Email'],
+            ['whatsapp', 'whatsapp', 'Whatsapp'],
+            ['biometric', 'email', 'IdDocumentFaceMatchBasic'],
+            ['biometric', 'whatsapp', 'IdDocumentFaceMatchBasic'],
+            ['certificate', 'email', 'DigitalCertificate'],
+            ['certificate', 'whatsapp', 'DigitalCertificate'],
+        ];
+        foreach ($pairs as [$method, $channel, $upstream]) {
             [$api, $http] = $this->client([
                 $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
                 serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse(['id' => 'assignment-test']),
@@ -44,7 +129,39 @@ final class AssinafyClientTest extends TestCase
             $contact = json_decode($http->requests[3][2]['body'], true, flags: JSON_THROW_ON_ERROR);
             self::assertSame(in_array($method, ['biometric', 'certificate'], true), isset($contact['government_id']));
             self::assertSame($channel === 'whatsapp', isset($contact['whatsapp_phone_number']));
+
+            [$api, $http] = $this->client([
+                $this->ready(), serviceTestApiResponse([]), serviceTestApiResponse(['id' => 'signer-test']),
+                serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse(['id' => 'envelope-test']),
+            ]);
+            $api->sendEnvelope('Agreement', ['doc'], [$recipient], Quote::fingerprint(serviceTestEstimate()), '', 30);
+            foreach ([3, 4] as $index) {
+                $envelope = json_decode($http->requests[$index][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+                self::assertSame($body['signers'], $envelope['signers']);
+            }
         }
+    }
+
+    #[Test]
+    public function orderedCertificateUsesOneStepPerSignerAndTheExactPrice(): void
+    {
+        $estimate = ['total_credits' => 0.45, 'credits' => 0.45] + serviceTestEstimate();
+        [$api, $http] = $this->client([
+            $this->ready(), serviceTestApiResponse($estimate),
+            serviceTestApiResponse([]), serviceTestApiResponse(['id' => 'first']),
+            serviceTestApiResponse([]), serviceTestApiResponse(['id' => 'second']),
+            serviceTestApiResponse(['id' => 'assignment']),
+        ]);
+        $recipients = serviceTestRecipients();
+        $recipients[] = [
+            'name' => 'Example Company', 'email' => 'company@example.invalid',
+            'method' => 'certificate', 'taxId' => '12.ABC.345/01DE-35',
+        ];
+        $api->send('doc', $recipients, true, Quote::fingerprint($estimate), '', 30, []);
+        $body = json_decode($http->requests[6][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame([1, 2], array_column($body['signers'], 'step'));
+        self::assertSame(0.45, $body['max_total_credits']);
+        self::assertSame('12ABC34501DE35', json_decode($http->requests[5][2]['body'], true, flags: JSON_THROW_ON_ERROR)['government_id']);
     }
 
     #[Test]
@@ -79,15 +196,17 @@ final class AssinafyClientTest extends TestCase
     #[Test]
     public function paidSendPreservesPartialContractFailure(): void
     {
-        [$api] = $this->client([
-            $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
-            serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse(['id' => 'assignment-test']),
-            serviceTestApiResponse(null, 403),
-        ]);
-        $result = $api->send('doc', serviceTestRecipients(), false, Quote::fingerprint(serviceTestEstimate()), '', 30, ['counterparty_name' => 'Example Company']);
-        self::assertSame('assignment-test', $result['assignment']['id']);
-        self::assertNull($result['contract']);
-        self::assertNotEmpty($result['contractError']);
+        foreach ([serviceTestApiResponse(null, 403), serviceTestApiResponse([]), serviceTestApiResponse(['document_id' => 'another'])] as $failure) {
+            [$api] = $this->client([
+                $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
+                serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse(['id' => 'assignment-test']),
+                $failure,
+            ]);
+            $result = $api->send('doc', serviceTestRecipients(), false, Quote::fingerprint(serviceTestEstimate()), '', 30, ['counterparty_name' => 'Example Company']);
+            self::assertSame('assignment-test', $result['assignment']['id']);
+            self::assertNull($result['contract']);
+            self::assertNotEmpty($result['contractError']);
+        }
     }
 
     #[Test]

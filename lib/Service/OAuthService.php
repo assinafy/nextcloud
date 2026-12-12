@@ -131,11 +131,11 @@ final class OAuthService
             }
 
             try {
-                $token = $this->parseTokens($tokens->data, true);
+                $token = $this->parseTokens($tokens->data);
             } catch (Throwable $error) {
                 $refreshToken = $tokens->data['refresh_token'] ?? null;
                 if (is_string($refreshToken)) {
-                    $this->revoke($refreshToken, true, (string) $attempt['revocationEndpoint']);
+                    $this->revoke($refreshToken, (string) $attempt['revocationEndpoint']);
                 }
                 throw $error;
             }
@@ -170,7 +170,7 @@ final class OAuthService
 
                 return $session;
             } catch (Throwable $error) {
-                $this->revoke($token['refreshToken'], true, (string) $attempt['revocationEndpoint']);
+                $this->revoke($token['refreshToken'], (string) $attempt['revocationEndpoint']);
                 throw $error;
             }
         } finally {
@@ -239,11 +239,11 @@ final class OAuthService
             }
 
             try {
-                $tokens = $this->parseTokens($response->data, true);
+                $tokens = $this->parseTokens($response->data);
             } catch (AssinafyException) {
                 $replacement = $response->data['refresh_token'] ?? null;
                 if (is_string($replacement)) {
-                    $this->revoke($replacement, true, (string) ($session['revocationEndpoint'] ?? ''));
+                    $this->revoke($replacement, (string) ($session['revocationEndpoint'] ?? ''));
                 }
                 $this->store->deleteSession($userId);
                 throw new AssinafyException('The OAuth refresh result was uncertain. Connect again.', 401, 'session_expired');
@@ -254,7 +254,7 @@ final class OAuthService
                 $this->store->saveSession($userId, $updated);
             } catch (Throwable $failure) {
                 // The previous refresh token is already retired; never leave it stored for a replay.
-                $this->revoke((string) $tokens['refreshToken'], true, (string) ($session['revocationEndpoint'] ?? ''));
+                $this->revoke((string) $tokens['refreshToken'], (string) ($session['revocationEndpoint'] ?? ''));
                 try {
                     $this->store->deleteSession($userId);
                 } catch (Throwable) {
@@ -285,7 +285,6 @@ final class OAuthService
         if ($session !== null && is_string($session['refreshToken'] ?? null)) {
             $this->revoke(
                 $session['refreshToken'],
-                true,
                 (string) ($session['revocationEndpoint'] ?? ''),
             );
         }
@@ -355,17 +354,17 @@ final class OAuthService
      * @param array<array-key, mixed> $data
      * @return array<string, mixed>
      */
-    private function parseTokens(array $data, bool $refreshRequired): array
+    private function parseTokens(array $data): array
     {
         $accessToken = $data['access_token'] ?? null;
         $refreshToken = $data['refresh_token'] ?? null;
         $expiresIn = $data['expires_in'] ?? null;
         if (
             !is_string($accessToken) || $accessToken === ''
-            || !is_int($expiresIn) && !is_float($expiresIn)
+            || !is_int($expiresIn)
             || $expiresIn <= 0
             || strtolower((string) ($data['token_type'] ?? '')) !== 'bearer'
-            || $refreshRequired && (!is_string($refreshToken) || $refreshToken === '')
+            || !is_string($refreshToken) || $refreshToken === ''
         ) {
             throw new AssinafyException('Assinafy returned invalid OAuth tokens.', 502, 'invalid_response');
         }
@@ -373,15 +372,15 @@ final class OAuthService
         $scope = $data['scope'] ?? null;
         return [
             'accessToken' => $accessToken,
-            'refreshToken' => is_string($refreshToken) ? $refreshToken : null,
-            'expiresAt' => $this->timeFactory->getTime() + (int) $expiresIn,
+            'refreshToken' => $refreshToken,
+            'expiresAt' => $this->timeFactory->getTime() + $expiresIn,
             'scopes' => is_string($scope)
                 ? array_values(array_filter(preg_split('/\s+/', trim($scope)) ?: []))
                 : array_values(array_diff(self::SCOPES, ['offline_access'])),
         ];
     }
 
-    private function revoke(string $token, bool $refresh, string $endpoint): void
+    private function revoke(string $token, string $endpoint): void
     {
         if ($token === '' || $endpoint === '') {
             return;
@@ -390,7 +389,7 @@ final class OAuthService
             $this->form($endpoint, [
                 'client_id' => $this->config->clientId(),
                 'token' => $token,
-                'token_type_hint' => $refresh ? 'refresh_token' : 'access_token',
+                'token_type_hint' => 'refresh_token',
             ]);
         } catch (Throwable) {
         }
@@ -431,10 +430,11 @@ final class OAuthService
                 'http_errors' => false,
                 'allow_redirects' => false,
             ]);
-        } catch (Throwable $error) {
+            $status = $response->getStatusCode();
+            $body = (string) $response->getBody();
+        } catch (Throwable) {
             throw new AssinafyException('Assinafy could not be reached.', 503, 'transport_error');
         }
-        $body = (string) $response->getBody();
         $data = null;
         if ($body !== '') {
             try {
@@ -448,7 +448,7 @@ final class OAuthService
             }
         }
 
-        return new HttpResult($response->getStatusCode(), $data);
+        return new HttpResult($status, $data);
     }
 
     private function userId(): string

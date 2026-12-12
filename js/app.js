@@ -10,6 +10,8 @@
 		const language = locale || (typeof document === 'undefined' ? 'en' : document.documentElement.lang || 'en');
 		return Number.isNaN(date.valueOf()) ? String(input) : new Intl.DateTimeFormat(language, {dateStyle: 'medium'}).format(date);
 	};
+	const waitingForSigner = (doc, signerId) => doc.status === 'pending_signature' && doc.is_closed !== true
+		&& (doc.assignment?.signers ?? doc.signers ?? []).find((signer) => signer.id === signerId && signer.completed !== true);
 	const endsSession = (status, code) => status === 401 && (code === 'session_expired' || code === 'not_connected');
 	const tabIndexForKey = (current, length, key) => {
 		if (current < 0 || length < 1) return null;
@@ -19,7 +21,7 @@
 		if (key === 'End') return length - 1;
 		return null;
 	};
-	if (typeof module !== 'undefined' && module.exports) module.exports = {formatDate, endsSession, tabIndexForKey};
+	if (typeof module !== 'undefined' && module.exports) module.exports = {formatDate, endsSession, tabIndexForKey, waitingForSigner};
 
 	const root = typeof document === 'undefined' ? null : document.getElementById('assinafy-app');
 	if (!root) return;
@@ -170,15 +172,12 @@
 			});
 			loadFiles('').catch(report);
 		} else {
-			clearQuote();
-			state.documentId = null;
-			state.preparedKey = '';
-			state.preparedDocuments.clear();
+			resetSendForm();
+			$('#assinafy-embed-dialog').close();
 			state.contracts = [];
 			state.webhookEndpoints = [];
 			state.editingEndpointId = null;
-			$('#assinafy-webhook-secret').replaceChildren();
-			$('#assinafy-webhook-secret').hidden = true;
+			showSecret(null);
 			$('#assinafy-connection-state').textContent = configured ? tr('Not connected') : tr('Setup required');
 			$('#assinafy-connection-state').className = 'assinafy-status';
 			$('#assinafy-connection-copy').textContent = configured
@@ -265,7 +264,7 @@
 		$('#assinafy-send').disabled = true;
 	}
 
-	function addRecipient(initial = {}) {
+	function addRecipient() {
 		const container = document.createElement('fieldset');
 		container.className = 'assinafy-recipient';
 		const legend = document.createElement('legend');
@@ -275,8 +274,8 @@
 		const fields = document.createElement('div');
 		fields.className = 'assinafy-recipient-grid';
 		fields.append(
-			labeledInput(tr('Full name'), 'name', 'text', initial.name || '', true),
-			labeledInput(tr('Email'), 'email', 'email', initial.email || '', true),
+			labeledInput(tr('Full name'), 'name', 'text', '', true),
+			labeledInput(tr('Email'), 'email', 'email', '', true),
 		);
 
 		const methodLabel = labeledSelect(tr('Signature method'), 'method', [
@@ -284,25 +283,24 @@
 			['whatsapp', tr('WhatsApp')],
 			['biometric', tr('Biometric identity')],
 			['certificate', tr('A1 / A3 digital certificate')],
-		], initial.method || 'email');
+		], 'email');
 		const notificationLabel = labeledSelect(tr('Notification'), 'notification', [
 			['email', tr('Email')],
 			['whatsapp', tr('WhatsApp')],
-		], initial.notification || (initial.method === 'whatsapp' ? 'whatsapp' : 'email'));
+		], 'email');
 		const method = $('select', methodLabel);
 		const notification = $('select', notificationLabel);
 		fields.append(methodLabel, notificationLabel);
 
-		const phone = labeledInput(tr('WhatsApp phone'), 'phone', 'tel', initial.phone || '', false);
+		const phone = labeledInput(tr('WhatsApp phone'), 'phone', 'tel', '', false);
 		phone.classList.add('assinafy-method-field', 'is-phone');
-		const taxId = labeledInput(tr('CPF or CNPJ'), 'taxId', 'text', initial.taxId || '', false);
+		const taxId = labeledInput(tr('CPF or CNPJ'), 'taxId', 'text', '', false);
 		taxId.classList.add('assinafy-method-field', 'is-tax-id');
 		const embeddedLabel = document.createElement('label');
 		embeddedLabel.className = 'assinafy-check assinafy-embedded';
 		const embedded = document.createElement('input');
 		embedded.type = 'checkbox';
 		embedded.className = 'embedded';
-		embedded.checked = initial.embedded === true;
 		const embeddedText = document.createElement('span');
 		embeddedText.textContent = tr('Sign inside Nextcloud');
 		embeddedLabel.append(embedded, embeddedText);
@@ -473,17 +471,6 @@
 		});
 	}
 
-	function quoteTotal(quote) {
-		const lines = Array.isArray(quote.breakdown) ? quote.breakdown : [];
-		const lineTotal = lines.reduce((sum, line) => sum + (typeof line.cost === 'number' && line.cost >= 0 ? line.cost : 0), 0);
-		const extra = quote.needs_extra_document === true && typeof quote.extra_document_cost === 'number' ? quote.extra_document_cost : 0;
-		return Math.max(
-			typeof quote.total_credits === 'number' ? quote.total_credits : 0,
-			(typeof quote.credits === 'number' ? quote.credits : 0) + extra,
-			lineTotal + extra,
-		);
-	}
-
 	function renderQuote() {
 		const quote = state.quote;
 		const section = $('#assinafy-quote');
@@ -494,7 +481,7 @@
 		const summary = document.createElement('div');
 		summary.className = 'assinafy-quote-summary';
 		[
-			[tr('Estimated credits'), formatNumber(quoteTotal(quote))],
+			[tr('Estimated credits'), formatNumber(quote.total_credits)],
 			[tr('Credit balance'), quote.credit_balance === null ? tr('Unlimited') : formatNumber(quote.credit_balance)],
 			[tr('Document balance'), quote.document_balance === null ? tr('Unlimited') : formatNumber(quote.document_balance)],
 		].forEach(([label, amount]) => {
@@ -576,20 +563,25 @@
 		}
 	}
 
-	function resetSendForm() {
+	function clearFileSelection() {
 		state.fileId = null;
 		state.files.clear();
 		state.preparedDocuments.clear();
 		$('#assinafy-selected-files').textContent = '';
 		state.documentId = null;
 		state.preparedKey = '';
+	}
+
+	function resetSendForm() {
+		clearFileSelection();
 		$('#assinafy-send-form').reset();
+		$('.assinafy-contract-details').open = false;
 		$('#assinafy-ordered').disabled = false;
 		$('.assinafy-contract-details').hidden = false;
 		$('#assinafy-recipients').replaceChildren();
 		addRecipient();
 		clearQuote();
-		loadFiles(state.folder).catch(report);
+		if (state.connected) loadFiles(state.folder).catch(report);
 	}
 
 	async function loadDocuments() {
@@ -604,8 +596,8 @@
 			);
 			const actions = document.createElement('td');
 			(item.assignment?.signing_urls || []).filter(({embedded}) => embedded === true).forEach(({signer_id: signerId}) => {
-				const signer = (item.assignment.signers || []).find(({id}) => id === signerId);
-				if (signer?.completed !== true) actions.append(embedButton(item.id, signerId, signer?.full_name));
+				const signer = waitingForSigner(item, signerId);
+				if (signer) actions.append(embedButton(item.id, signerId, signer.full_name));
 			});
 			row.append(actions);
 			return row;
@@ -627,8 +619,7 @@
 			row.append(cell(item.name), cell((item.documents || []).map((doc) => `${doc.name}: ${doc.status}`).join(', ')), cell(formatDate(item.created_at)));
 			const actions = document.createElement('td');
 			(item.signing_urls || []).filter(({embedded}) => embedded === true).forEach(({signer_id: signerId}) => {
-				const documentForSigner = (item.documents || []).find((documentItem) =>
-					(documentItem.signers || []).some(({id, completed}) => id === signerId && completed !== true));
+				const documentForSigner = (item.documents || []).find((doc) => waitingForSigner(doc, signerId));
 				if (documentForSigner) {
 					const signer = documentForSigner.signers.find(({id}) => id === signerId);
 					actions.append(embedButton(documentForSigner.id, signerId, signer?.full_name));
@@ -691,7 +682,8 @@
 				button.dataset.contractAction = action;
 				button.dataset.contractIndex = String(index);
 				button.textContent = label;
-				button.disabled = !documentIdFor(contract);
+				button.disabled = !documentIdFor(contract) || !contract.updated_at
+					|| (action === 'renew' && (!contract.term || contract.status === 'terminated'));
 				actions.append(button);
 			});
 			row.append(actions);
@@ -734,7 +726,9 @@
 			return;
 		}
 		if (button.dataset.contractAction === 'renew') {
-			await api(`/api/documents/${encodeURIComponent(documentId)}/contract/renew`, {method: 'POST', body: {term: Number(contract.term || 1), updatedAt: contract.updated_at || ''}});
+			await withBusy(button, tr('Saving…'), () => api(`/api/documents/${encodeURIComponent(documentId)}/contract/renew`, {
+				method: 'POST', body: {term: contract.term, updatedAt: contract.updated_at},
+			}));
 			announce(tr('The contract was renewed.'), 'success');
 			await loadContracts();
 			return;
@@ -800,15 +794,18 @@
 		});
 	}
 
+	const endpointPaused = (endpoint) => endpoint.is_active === false || endpoint.is_held === true;
+
 	function renderEndpoints(items) {
 		state.webhookEndpoints = items;
-		const rows = items.map((endpoint) => {
+		const rows = items.map((endpoint, index) => {
+			const paused = endpointPaused(endpoint);
 			const row = document.createElement('tr');
-			row.append(cell(endpoint.name || endpoint.url), cell(endpoint.url), cell(endpoint.is_active === false ? tr('Paused') : tr('Active')));
+			row.append(cell(endpoint.name || endpoint.url), cell(endpoint.url), cell(paused ? tr('Paused') : tr('Active')));
 			const actions = document.createElement('td');
 			[
 				['edit', tr('Edit')],
-				['toggle', endpoint.is_active === false ? tr('Resume') : tr('Pause')],
+				['toggle', paused ? tr('Resume') : tr('Pause')],
 				['signing', endpoint.signing_enabled === true ? tr('Disable signing') : tr('Enable signing')],
 				['rotate', tr('Rotate secret')],
 				['delete', tr('Delete')],
@@ -818,8 +815,7 @@
 				button.textContent = label;
 				button.dataset.webhookAction = action;
 				button.dataset.endpointId = endpoint.id;
-				button.dataset.endpointIndex = String(state.webhookEndpoints.indexOf(endpoint));
-				button.dataset.endpointActive = endpoint.is_active === false ? '0' : '1';
+				button.dataset.endpointIndex = String(index);
 				button.disabled = action === 'rotate' && endpoint.signing_enabled !== true;
 				actions.append(button);
 			});
@@ -840,7 +836,7 @@
 				cell(formatDate(delivery.created_at || delivery.updated_at)),
 			);
 			const actions = document.createElement('td');
-			if (delivery.delivered !== true && delivery.id) {
+			if (delivery.delivered === false && delivery.id && delivery.endpoint_id) {
 				const retry = document.createElement('button');
 				retry.type = 'button';
 				retry.textContent = tr('Retry');
@@ -856,9 +852,10 @@
 	}
 
 	function showSecret(secret) {
-		if (typeof secret !== 'string' || !secret) return;
 		const box = $('#assinafy-webhook-secret');
 		box.replaceChildren();
+		box.hidden = true;
+		if (typeof secret !== 'string' || !secret || !state.connected || $('#assinafy-panel-webhooks').hidden) return;
 		const text = document.createElement('p');
 		text.textContent = tr('Store this signing secret now. Assinafy will not show it again.');
 		const code = document.createElement('code');
@@ -867,8 +864,10 @@
 		copy.type = 'button';
 		copy.textContent = tr('Copy secret');
 		copy.addEventListener('click', async () => {
-			await navigator.clipboard.writeText(secret);
-			announce(tr('The webhook secret was copied.'), 'success');
+			try {
+				await navigator.clipboard.writeText(secret);
+				announce(tr('The webhook secret was copied.'), 'success');
+			} catch (error) { report(error); }
 		});
 		box.append(text, code, copy);
 		box.hidden = false;
@@ -887,10 +886,11 @@
 			email: value('#assinafy-webhook-email'),
 			events,
 		};
+		const current = state.webhookEndpoints.find(({id}) => id === state.editingEndpointId);
+		if (current && fields.url === current.url) delete fields.url;
 		const data = state.editingEndpointId
 			? await api(`/api/webhooks/endpoints/${encodeURIComponent(state.editingEndpointId)}`, {method: 'PUT', body: {changes: {
 				...fields,
-				is_active: state.webhookEndpoints.find(({id}) => id === state.editingEndpointId)?.is_active !== false,
 				signing_enabled: $('#assinafy-webhook-signing').checked,
 			}}})
 			: await api('/api/webhooks/endpoints', {method: 'POST', body: {
@@ -935,7 +935,7 @@
 			return;
 		}
 		if (button.dataset.webhookAction === 'toggle') {
-			await api(`/api/webhooks/endpoints/${id}`, {method: 'PUT', body: {changes: {is_active: button.dataset.endpointActive !== '1'}}});
+			await api(`/api/webhooks/endpoints/${id}`, {method: 'PUT', body: {changes: {is_active: endpointPaused(endpoint)}}});
 			await loadWebhooks();
 			return;
 		}
@@ -954,6 +954,8 @@
 		}
 		if (!window.confirm(tr('Delete this webhook endpoint?'))) return;
 		await api(`/api/webhooks/endpoints/${id}`, {method: 'DELETE'});
+		showSecret(null);
+		if (state.editingEndpointId === endpoint.id) resetWebhookEditor();
 		announce(tr('The webhook endpoint was deleted.'), 'success');
 		await loadWebhooks();
 	}
@@ -961,8 +963,10 @@
 	async function retryDelivery(event) {
 		const button = event.target.closest('[data-delivery-id]');
 		if (!button) return;
-		await api(`/api/webhooks/deliveries/${encodeURIComponent(button.dataset.deliveryId)}/retry`, {method: 'POST', body: {}});
-		announce(tr('The webhook delivery was queued again.'), 'success');
+		const attempt = await withBusy(button, tr('Sending…'), () =>
+			api(`/api/webhooks/deliveries/${encodeURIComponent(button.dataset.deliveryId)}/retry`, {method: 'POST', body: {}}));
+		if (attempt.delivered === true) announce(tr('The webhook was delivered.'), 'success');
+		else announce(tr('The webhook delivery failed again.'), 'error');
 		await loadWebhooks();
 	}
 
@@ -974,6 +978,7 @@
 			tab.tabIndex = active ? 0 : -1;
 		});
 		$$('[data-panel-content]').forEach((content) => { content.hidden = content.dataset.panelContent !== panel; });
+		if (panel !== 'webhooks') showSecret(null);
 		if (panel === 'documents') await loadDocuments();
 		if (panel === 'envelopes') await loadEnvelopes();
 		if (panel === 'contracts') await loadContracts();
@@ -1007,10 +1012,12 @@
 		changePanel(tabs[next].dataset.panel).catch(report);
 	});
 	$('#assinafy-folder-up').addEventListener('click', () => loadFiles(state.folder.split('/').slice(0, -1).join('/')).catch(report));
+	$('.assinafy-contract-details').addEventListener('toggle', (event) => {
+		$$('input', event.target).forEach((input) => { input.disabled = !event.target.open; });
+	});
 	$('#assinafy-envelope-mode').addEventListener('change', () => {
-		state.fileId = null;
-		state.documentId = null;
-		state.preparedKey = '';
+		clearFileSelection();
+		$('#assinafy-title').value = '';
 		$('#assinafy-ordered').checked = false;
 		$('#assinafy-ordered').disabled = isEnvelope();
 		$('.assinafy-contract-details').hidden = isEnvelope();

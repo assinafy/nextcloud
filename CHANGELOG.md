@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file. The format follows Keep a Changelog and the project uses Semantic Versioning.
 
+## [0.5.2] - 2026-12-12
+
+### Fixed
+
+- Price review rejects incomplete charge data and shows the same total used for the credit ceiling. Sends require a confirmed assignment or envelope ID.
+- Switching send modes clears the file selection. Embedded signing opens the first pending document that still needs the recipient’s signature.
+- Contract creation checks closing dates before sending. Renewal uses the loaded term and excludes terminated contracts.
+- Held webhook endpoints can be resumed explicitly. Manual retries report the actual delivery result, and leaving Webhooks clears the displayed secret.
+- Interrupted OAuth refresh responses require reconnection to avoid reusing a rotated grant.
+
 ## [0.5.1] - 2026-12-08
 
 ### Fixed
@@ -95,6 +105,7 @@ First public release.
 - Responsive English interface and Brazilian Portuguese localization.
 - Administration settings, automated checks, release packaging, and operator documentation.
 
+[0.5.2]: https://github.com/assinafy/nextcloud/releases/tag/v0.5.2
 [0.5.1]: https://github.com/assinafy/nextcloud/releases/tag/v0.5.1
 [0.5.0]: https://github.com/assinafy/nextcloud/releases/tag/v0.5.0
 [0.4.1]: https://github.com/assinafy/nextcloud/releases/tag/v0.4.1

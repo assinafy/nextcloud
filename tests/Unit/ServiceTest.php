@@ -44,6 +44,30 @@ final class ServiceTest extends TestCase
     }
 
     #[Test]
+    public function prepareRequiresConfirmationForTheUploadedDocument(): void
+    {
+        $file = $this->createStub(File::class);
+        $file->method('getName')->willReturn('example.pdf');
+        $file->method('fopen')->willReturn(fopen('php://temp', 'w+'));
+        $client = new ServiceTestClient([
+            serviceTestApiResponse(['id' => 'document-test', 'name' => 'example.pdf']),
+            serviceTestApiResponse(['id' => 'different-document', 'name' => 'new.pdf']),
+        ]);
+        $clients = new ServiceTestClientService($client);
+        [$oauth] = serviceTestOAuth($clients, serviceTestSession());
+        $api = new AssinafyClient($oauth, $clients, new ServiceTestTimeFactory());
+
+        try {
+            $api->prepare($file, 'new');
+            self::fail('A different document was selected after rename.');
+        } catch (AssinafyException $error) {
+            self::assertSame('invalid_response', $error->errorCode());
+            self::assertSame('PATCH', $client->requests[1][0]);
+            self::assertSame(['name' => 'new.pdf'], json_decode($client->requests[1][2]['body'], true, flags: JSON_THROW_ON_ERROR));
+        }
+    }
+
+    #[Test]
     public function serviceContractsAndCompatibilityPaths(): void
     {
         runServiceChecks(

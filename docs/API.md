@@ -2,9 +2,9 @@
 
 These routes are same-origin Nextcloud application routes under `/apps/assinafy`. They are intended for the bundled interface, not third-party cross-origin clients.
 
-All routes require an authenticated Nextcloud session. Writes also require the normal Nextcloud `requesttoken` CSRF header. JSON writes use `Content-Type: application/json`. OAuth access and refresh tokens are never returned.
+All routes require an authenticated Nextcloud session. Send the Nextcloud `requesttoken` CSRF header with every JSON request. GET and DELETE requests have no body. Path placeholders are URL-encoded resource IDs. Only the read-only HTML page and the OAuth callback are exempt from the CSRF check. JSON writes use `Content-Type: application/json`. OAuth access and refresh tokens are never returned.
 
-Successful Assinafy responses normally arrive as `{ "status": 200, "message": "", "data": ... }`. The extension removes that outer envelope and returns `data`. Fields added by a compatible Assinafy response are preserved.
+Successful Assinafy responses normally arrive as `{ "status": 200, "message": "", "data": ... }`. The extension removes that outer envelope and returns `data`. Lists are wrapped in `items`. Assignment and envelope signing links are stripped. The app preserves compatible resource fields unless a route specifies a narrower response. An upstream refusal normally maps to `api_error` with its HTTP status and message.
 
 Errors use:
 
@@ -39,7 +39,7 @@ Response:
 }
 ```
 
-The server creates a 10-minute OAuth attempt with a random state and S256 verifier. The URL requests the fixed scope set and discovered API resource.
+The server creates a 10-minute OAuth attempt with a random state and S256 verifier. The authorization URL carries `client_id`, the absolute `redirect_uri`, `response_type=code`, the space-separated scopes listed below plus `offline_access`, `state`, `code_challenge`, `code_challenge_method=S256` and the discovered `resource`. The app reads issuer metadata at `https://auth.assinafy.com.br/.well-known/oauth-authorization-server` and resource metadata at `https://api.assinafy.com.br/.well-known/oauth-protected-resource`.
 
 ### `GET /oauth/callback`
 
@@ -49,7 +49,19 @@ Query parameters from Assinafy:
 state=<opaque>&code=<authorization-code>&iss=https%3A%2F%2Fauth.assinafy.com.br
 ```
 
-On success, redirects to `/apps/assinafy/`. On refusal or validation failure, redirects with an `error` code: `access_denied`, `incomplete_response`, `invalid_oauth_response`, `oauth_exchange_failed`, `workspace_required`, `oauth_busy`, `transport_error`, or `connection_failed`. The page shows the fixed message for a known code and ignores any other value. State, issuer, age, redirect URI, resource, and PKCE verifier are checked before token exchange. Exactly one workspace must be returned by `GET /v1/accounts`. If token exchange succeeds but account validation or local session storage fails, the unused refresh grant is revoked.
+On success, redirects to `/apps/assinafy/`. On refusal or validation failure, redirects with an `error` code: `access_denied`, `incomplete_response`, `invalid_oauth_response`, `oauth_exchange_failed`, `workspace_required`, `oauth_busy`, `transport_error`, or `connection_failed`. The page shows the fixed message for a known code and ignores any other value. The app checks state, age and issuer, then submits the stored redirect URI, resource and verifier during exchange. Exactly one workspace must be returned by `GET /v1/accounts`. If token exchange succeeds but account validation or local session storage fails, the unused refresh grant is revoked.
+
+An authorization refusal can supply `error=access_denied` instead of a code. The browser receives a redirect without any OAuth parameters other than the local error code.
+
+Server-side exchanges use form encoding. The following table lists field names only. These values never form part of a local JSON response.
+
+| Operation | Outbound fields | Success fields consumed |
+| --- | --- | --- |
+| `POST /v1/oauth/token` with `grant_type=authorization_code` | `client_id`, `redirect_uri`, `code`, `code_verifier`, `resource` | Flat `access_token`, `refresh_token`, `token_type` (Bearer), positive integer `expires_in`, optional `scope` |
+| `GET /v1/oauth/userinfo` | None | `sub`, `name`, `email` |
+| `GET /v1/accounts` | None | One list item with `id` and `name` |
+| `POST /v1/oauth/token` with `grant_type=refresh_token` | `client_id`, `refresh_token` | Same token fields, including a replacement refresh token |
+| `POST /v1/oauth/revoke` | `client_id`, `token`, `token_type_hint=refresh_token` | No response data needed |
 
 ### `POST /oauth/disconnect`
 
@@ -144,7 +156,7 @@ Request:
 }
 ```
 
-The file ID must resolve to one PDF in the current user's tree and its size must be 1 byte–25 MB. The server uploads it as multipart field `file` to `POST /v1/accounts/{accountId}/documents` and changes its name to `Service agreement.pdf` when necessary.
+The file ID must resolve to one PDF in the current user's tree and its size must be 1 byte–25 MB. The server uploads it as multipart field `file` to `POST /v1/accounts/{accountId}/documents` without a team restriction. A different title triggers `PATCH /v1/documents/{documentId}` with `{"name":"Service agreement.pdf"}`. Titles accept 1–250 characters. The API accepts up to 2,000 pages.
 
 Response is the Assinafy document object with signing-link fields omitted:
 
@@ -154,22 +166,25 @@ Response is the Assinafy document object with signing-link fields omitted:
   "id": "66b2f0e1c3a4d5e6f7a8b9c0",
   "account_id": "d199996981dbd199996981db",
   "template_id": null,
+  "team_id": null,
   "name": "Service agreement.pdf",
   "status": "metadata_processing",
   "artifacts": {
     "original": "https://api.assinafy.com.br/v1/documents/66b2f0e1c3a4d5e6f7a8b9c0/download/original"
   },
-  "assignment": null,
+  "pages": [],
+  "tags": [],
   "is_closed": false,
   "verification_code": null,
   "verification_url": null,
   "decline_reason": null,
   "declined_by": null,
-  "has_contract": false,
   "created_at": "2026-10-31T12:00:00Z",
   "updated_at": "2026-10-31T12:00:00Z"
 }
 ```
+
+The upload includes `pages`. Rename responses can omit pages. Only an individual document read returns `has_contract` when known.
 
 ### Recipient payload
 
@@ -247,7 +262,7 @@ Request:
 }
 ```
 
-The upstream request is:
+The server first reads `GET /v1/documents/{documentId}` and requires an unassigned `metadata_ready` document. The upstream request to `POST /v1/documents/{documentId}/assignments/estimate-cost` is:
 
 ```json
 {
@@ -267,19 +282,11 @@ Response:
 {
   "estimate": {
     "documents": 1,
-    "credits": 0.9,
+    "credits": 0,
     "needs_extra_document": true,
     "extra_document_cost": 1,
-    "total_credits": 1.9,
-    "breakdown": [
-      {
-        "code": "NotificationWhatsapp",
-        "name": "WhatsApp Notification",
-        "quantity": 2,
-        "cost": 0.9,
-        "unit_cost": 0.45
-      }
-    ],
+    "total_credits": 1,
+    "breakdown": [],
     "document_balance": 0,
     "credit_balance": 5,
     "has_sufficient_resources": true,
@@ -289,6 +296,8 @@ Response:
   "quoteId": "sha256-hex-value"
 }
 ```
+
+A billable line has the shape `{"code":"NotificationWhatsapp","name":"WhatsApp Notification","quantity":2,"cost":0.9,"unit_cost":0.45}`. Charges depend on the plan. The displayed price and credit ceiling both use `total_credits`. Invalid charge fields return `502 invalid_response`. A send with insufficient resources returns `409 insufficient_resources`.
 
 `quoteId` is a server-generated SHA-256 identity over document consumption, all aggregate charges, extra-document use and charge, and sorted breakdown code/name/quantity/cost/unit cost. It is not an Assinafy credential or accepted-price token.
 
@@ -331,7 +340,11 @@ Immediately before creation, the extension repeats the estimate and checks `quot
 
 When `ordered` is false, all signers share an implicit signing step. Because Assinafy requires a `DigitalCertificate` signer to be alone in a step, a certificate signer may use parallel signing only when they are the sole recipient. With co-signers, `ordered` must be true.
 
-Upstream assignment payload:
+The app searches `GET /v1/accounts/{accountId}/signers?search=signer%40example.invalid&per-page=50&page=1`. A missing contact is created with `POST /v1/accounts/{accountId}/signers`. For the email recipient above, the body is `{"full_name":"Example Signer","email":"signer@example.invalid"}`. Only WhatsApp notifications add `whatsapp_phone_number` in E.164 format. Only biometric or certificate verification adds the normalized `government_id`. The app uses the returned signer `id`. Conflicts return `409 contact_conflict`.
+
+`ordered` defaults to false. The signing deadline is 1–365 days (default 30), and the optional message accepts up to 2,000 characters. Omit `contract` or send an empty array to skip tracking. Otherwise the app validates the terms before assignment and sends them without the wrapper to `PUT /v1/accounts/{accountId}/documents/{documentId}/contract` after assignment.
+
+Upstream assignment payload for `POST /v1/documents/{documentId}/assignments`:
 
 ```json
 {
@@ -347,7 +360,7 @@ Upstream assignment payload:
   ],
   "message": "Please review and sign.",
   "expires_at": "2026-11-30T12:00:00+00:00",
-  "max_total_credits": 1.9
+  "max_total_credits": 1
 }
 ```
 
@@ -372,6 +385,7 @@ Response:
         "whatsapp_phone_number": null,
         "government_id": null,
         "has_accepted_terms": false,
+        "language": null,
         "verification_method": "Email",
         "notification_methods": ["Email"],
         "step": 1,
@@ -387,7 +401,7 @@ Response:
     "signing_urls": [
       {
         "signer_id": "signer-resource-id",
-        "embedded": false
+        "embedded": true
       }
     ]
   },
@@ -415,30 +429,85 @@ Response:
 }
 ```
 
-When assignment creation succeeds and the separate contract write fails, `assignment` remains populated, `contract` is `null`, and `contractError` contains the CLM failure message.
+A missing assignment or envelope ID returns `502 invalid_response`. Check the workspace before sending again. When assignment creation succeeds and the separate contract write fails, `assignment` remains populated, `contract` is `null`, and `contractError` contains the CLM failure message.
 
-### `GET /api/documents?search=agreement&status=certificated&page=1`
+### `GET /api/documents?search=agreement&status=pending_signature&page=1`
 
-Response:
+All filters are optional. The first page is page 1. Response for an embedded recipient awaiting signature:
 
 ```json
 {
   "items": [
     {
-      "resource": "document",
       "id": "66b2f0e1c3a4d5e6f7a8b9c0",
       "account_id": "d199996981dbd199996981db",
       "template_id": null,
+      "team_id": null,
       "name": "Service agreement.pdf",
-      "status": "certificated",
+      "status": "pending_signature",
       "artifacts": {
-        "original": "https://api.assinafy.com.br/v1/documents/66b2f0e1c3a4d5e6f7a8b9c0/download/original",
-        "certificated": "https://api.assinafy.com.br/v1/documents/66b2f0e1c3a4d5e6f7a8b9c0/download/certificated"
+        "original": "https://api.assinafy.com.br/v1/documents/66b2f0e1c3a4d5e6f7a8b9c0/download/original"
       },
-      "is_closed": true,
-      "has_contract": true,
+      "pages": [
+        {
+          "id": "page-id",
+          "number": 1,
+          "height": 2100,
+          "width": 1275,
+          "download_url": "https://api.assinafy.com.br/v1/documents/66b2f0e1c3a4d5e6f7a8b9c0/pages/page-id/download"
+        }
+      ],
+      "tags": [],
+      "is_closed": false,
+      "verification_code": null,
+      "verification_url": null,
+      "decline_reason": null,
+      "declined_by": null,
       "created_at": "2026-10-31T12:00:00Z",
-      "updated_at": "2026-10-31T13:00:00Z"
+      "updated_at": "2026-10-31T12:00:00Z",
+      "assignment": {
+        "resource": "assignment",
+        "id": "assignment-resource-id",
+        "document_id": "66b2f0e1c3a4d5e6f7a8b9c0",
+        "created_at": "2026-10-31T12:00:00Z",
+        "sender_email": "sender@example.invalid",
+        "method": "virtual",
+        "expires_at": "2026-11-30T12:00:00Z",
+        "message": "Please review and sign.",
+        "signers": [
+          {
+            "id": "signer-resource-id",
+            "full_name": "Example Signer",
+            "email": "signer@example.invalid",
+            "whatsapp_phone_number": null,
+            "government_id": null,
+            "has_accepted_terms": false,
+            "language": null,
+            "verification_method": "Email",
+            "notification_methods": [
+              "Email"
+            ],
+            "step": 1,
+            "notified": true,
+            "identity_verification_status": null,
+            "completed": false,
+            "notification_history": []
+          }
+        ],
+        "copy_receivers": [],
+        "items": [],
+        "summary": {
+          "signer_count": 1,
+          "completed_count": 0,
+          "signers": []
+        },
+        "signing_urls": [
+          {
+            "signer_id": "signer-resource-id",
+            "embedded": true
+          }
+        ]
+      }
     }
   ]
 }
@@ -448,7 +517,7 @@ The proxy fixes `sort=-updated_at` and `per-page=50`.
 
 ## Envelopes
 
-The app sends 1–20 uploaded PDFs to the same 1–20 recipients in parallel, using virtual assignments. A certificate signer must be the sole recipient. Envelope estimation resolves or creates contacts because Assinafy requires their IDs. Upload each PDF through `POST /api/documents/prepare` first; all documents must be `metadata_ready` and unassigned. Duplicate document IDs and recipient emails are rejected before HTTP requests. The workspace must have the Envelopes feature.
+The app sends 1–20 uploaded PDFs to the same 1–20 recipients in parallel, using virtual assignments. A certificate signer must be the sole recipient. Envelope estimation resolves or creates contacts because Assinafy requires their IDs. Upload each PDF through `POST /api/documents/prepare` first; all documents must be `metadata_ready` and unassigned. Duplicate document IDs (including case variants) and recipient emails are rejected before HTTP requests. The workspace must have the Envelopes feature.
 
 ### `POST /api/envelopes/estimate`
 
@@ -521,11 +590,12 @@ Response is the Assinafy envelope object. Each entry has its own document status
 {
   "resource": "envelope",
   "id": "envelope-id",
+  "team_id": null,
   "name": "Agreement and annex",
   "message": "Please review both PDFs.",
   "documents": [
-    {"id": "document-one", "position": 1, "name": "agreement.pdf", "status": "pending_signature", "artifacts": {}, "signers": [{"id": "signer-id", "full_name": "Example Signer", "email": "signer@example.invalid", "whatsapp_phone_number": null, "completed": false, "signed_at": null}]},
-    {"id": "document-two", "position": 2, "name": "annex.pdf", "status": "pending_signature", "artifacts": {}, "signers": [{"id": "signer-id", "full_name": "Example Signer", "email": "signer@example.invalid", "whatsapp_phone_number": null, "completed": false, "signed_at": null}]}
+    {"id": "document-one", "position": 1, "name": "agreement.pdf", "status": "pending_signature", "artifacts": {"original": "https://api.assinafy.com.br/v1/documents/document-one/download/original"}, "signers": [{"id": "signer-id", "full_name": "Example Signer", "email": "signer@example.invalid", "whatsapp_phone_number": null, "completed": false, "signed_at": null}]},
+    {"id": "document-two", "position": 2, "name": "annex.pdf", "status": "pending_signature", "artifacts": {"original": "https://api.assinafy.com.br/v1/documents/document-two/download/original"}, "signers": [{"id": "signer-id", "full_name": "Example Signer", "email": "signer@example.invalid", "whatsapp_phone_number": null, "completed": false, "signed_at": null}]}
   ],
   "counts": {"pending_signature": 2},
   "signing_urls": [{"signer_id": "signer-id", "embedded": true}],
@@ -535,7 +605,70 @@ Response is the Assinafy envelope object. Each entry has its own document status
 
 ### `GET /api/envelopes?page=1`
 
-Returns `{ "items": [<envelope object above>] }`, most recent first, with 20 envelopes per page. Listing artifacts contain only thumbnails. `counts` may be `null` when the envelope has no remaining documents.
+Returns the most recent envelopes first, 20 per page. Listing artifacts contain only thumbnails. `counts` can be null when no documents remain. Read-only members may receive no `signing_urls`.
+
+```json
+{
+  "items": [
+    {
+      "id": "envelope-id",
+      "team_id": null,
+      "name": "Agreement and annex",
+      "message": "Please review both PDFs.",
+      "documents": [
+        {
+          "id": "document-one",
+          "position": 1,
+          "name": "agreement.pdf",
+          "status": "pending_signature",
+          "artifacts": {
+            "thumbnail": "https://api.assinafy.com.br/v1/documents/document-one/thumbnail"
+          },
+          "signers": [
+            {
+              "id": "signer-id",
+              "full_name": "Example Signer",
+              "email": "signer@example.invalid",
+              "whatsapp_phone_number": null,
+              "completed": false,
+              "signed_at": null
+            }
+          ]
+        },
+        {
+          "id": "document-two",
+          "position": 2,
+          "name": "annex.pdf",
+          "status": "pending_signature",
+          "artifacts": {
+            "thumbnail": "https://api.assinafy.com.br/v1/documents/document-two/thumbnail"
+          },
+          "signers": [
+            {
+              "id": "signer-id",
+              "full_name": "Example Signer",
+              "email": "signer@example.invalid",
+              "whatsapp_phone_number": null,
+              "completed": false,
+              "signed_at": null
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "pending_signature": 2
+      },
+      "signing_urls": [
+        {
+          "signer_id": "signer-id",
+          "embedded": true
+        }
+      ],
+      "created_at": "2026-11-24T12:00:00Z"
+    }
+  ]
+}
+```
 
 ### `PUT /api/envelopes/{envelopeId}/cancel`
 
@@ -552,7 +685,7 @@ No request body. Cancels documents that can still be cancelled; completed docume
 
 Assinafy does not permit OAuth applications to manage embed origins. Before using this feature, an Assinafy workspace administrator must register the exact public Nextcloud origin (scheme, host, and optional port) outside this extension. The workspace plan must include Embed.
 
-An email- or WhatsApp-verified recipient sent with `"embedded": true` has `embedded: true` in `signing_urls`. The local API removes `signing_url` and every `signing_urls[].url` from Assinafy responses. The Documents and Envelopes tables use the remaining signer binding to show an action for each unfinished embedded recipient; only the newly created Embed session URL is returned to the browser.
+An email- or WhatsApp-verified recipient sent with `"embedded": true` has `embedded: true` in `signing_urls`. The local API removes `signing_url` and every `signing_urls[].url` from Assinafy responses. The Documents and Envelopes tables offer signing for an unfinished embedded recipient on a `pending_signature` document. An envelope uses the first such document for that signer. Only the newly created Embed session URL is returned to the browser.
 
 ### `POST /api/documents/{documentId}/signers/{signerId}/embed-session`
 
@@ -577,11 +710,13 @@ The bundled interface immediately loads `url` in an iframe. The token is single-
 
 ## Contract lifecycle
 
-Supported contract terms are `status`, `counterparty_name`, `counterparty_taxpayer_id`, `value`, `currency`, `start_date`, `end_date`, `auto_renew`, `renewal_term_months`, `notice_period_days`, `owner_id`, and `updated_at`. Empty editable values become `null`; `auto_renew` is always boolean. The bundled interface uses the common terms and optimistic `updated_at` precondition.
+Supported contract terms are `status`, `counterparty_name`, `counterparty_taxpayer_id`, `value`, `currency`, `start_date`, `end_date`, `auto_renew`, `renewal_term_months`, `notice_period_days`, `owner_id`, and `updated_at`. Empty editable values become `null`; `auto_renew` is always boolean. For creation, omit `updated_at`. An initially terminated contract needs an end date. An initially expired one needs a past end date in Brasília time. Edits can specify `draft` or `active`, subject to Assinafy lifecycle rules. An active contract cannot return to draft. Use termination to close a contract and renewal to reopen an expired one.
+
+Counterparty names accept up to 255 plain-text characters. Use a valid CPF or CNPJ and calendar dates from year 1000 in `YYYY-MM-DD` format with end on or after start. Values range from 0 to 9,999,999,999,999.99 with at most two decimal places. Currency is a three-letter code. Renewal terms are 1–600 months and notice is 0–3,650 days. Owner IDs identify active workspace members. The app preserves metadata and external references by omitting them from writes.
 
 ### `GET /api/contracts`
 
-Accepted query parameters are `status`, `search`, `counterparty`, `end_date_from`, `end_date_to`, `ending_within_days`, `external_system`, `external_id`, `sort`, `page`, and `per-page`. The proxy adds `expand=document` and clamps `per-page` to 1–50.
+Accepted query parameters are `status`, `search`, `counterparty`, `end_date_from`, `end_date_to`, `ending_within_days`, `external_system`, `external_id`, `sort`, `page`, and `per-page`. Use one scalar value per filter. Separate multiple statuses with commas. Dates use `YYYY-MM-DD`. The `ending_within_days` range is 0–3650. Sort by `end_date` or `updated_at` with optional descending prefix `-`. The proxy adds `expand=document` and clamps `per-page` to 1–50 (default 25).
 
 Response:
 
@@ -637,7 +772,30 @@ Request wraps the partial Assinafy terms object:
 }
 ```
 
-`updated_at` is required for this standalone edit route; omission returns `400` with `error: "updated_at_required"` before any upstream write. Initial contract creation as part of the send flow does not require a timestamp. Response is the complete saved `document_contract` object shown above. A stale `updated_at` returns `409` without changing terms.
+`updated_at` is required for this standalone edit route; omission returns `400` with `error: "updated_at_required"` before any upstream write. Initial contract creation as part of the send flow does not require a timestamp. A stale `updated_at` returns `409` without changing terms. A successful edit returns the saved contract.
+
+```json
+{
+  "resource": "document_contract",
+  "document_id": "66b2f0e1c3a4d5e6f7a8b9c0",
+  "status": "active",
+  "counterparty_name": "Example Company",
+  "counterparty_taxpayer_id": "11222333000181",
+  "value": 125000,
+  "currency": "BRL",
+  "start_date": "2026-11-01",
+  "end_date": "2027-10-31",
+  "auto_renew": true,
+  "renewal_term_months": 12,
+  "notice_period_days": 0,
+  "term": 1,
+  "owner_id": null,
+  "metadata": null,
+  "external_references": [],
+  "created_at": "2026-10-31T12:00:00Z",
+  "updated_at": "2026-10-31T14:00:00Z"
+}
+```
 
 ### `POST /api/documents/{documentId}/contract/renew`
 
@@ -659,7 +817,30 @@ Upstream payload:
 }
 ```
 
-Response is the complete renewed contract with `term: 2`, the advanced `end_date`, `status: "active"`, and a new `updated_at`.
+Assinafy advances the current term and end date. A terminated contract cannot be renewed.
+
+```json
+{
+  "resource": "document_contract",
+  "document_id": "66b2f0e1c3a4d5e6f7a8b9c0",
+  "status": "active",
+  "counterparty_name": "Example Company",
+  "counterparty_taxpayer_id": "11222333000181",
+  "value": 125000,
+  "currency": "BRL",
+  "start_date": "2026-11-01",
+  "end_date": "2028-10-31",
+  "auto_renew": true,
+  "renewal_term_months": 12,
+  "notice_period_days": 0,
+  "term": 2,
+  "owner_id": null,
+  "metadata": null,
+  "external_references": [],
+  "created_at": "2026-10-31T12:00:00Z",
+  "updated_at": "2026-10-31T14:05:00Z"
+}
+```
 
 `updatedAt` is required; omission returns `400` with `error: "updated_at_required"` before any upstream write. A stale value returns `409` without renewing the contract.
 
@@ -683,11 +864,36 @@ Upstream payload:
 }
 ```
 
-Response is the complete contract with `status: "terminated"` and a new `updated_at`.
+The optional reason accepts up to 500 characters. Assinafy records it in the termination event. The response contains the contract.
+
+```json
+{
+  "resource": "document_contract",
+  "document_id": "66b2f0e1c3a4d5e6f7a8b9c0",
+  "status": "terminated",
+  "counterparty_name": "Example Company",
+  "counterparty_taxpayer_id": "11222333000181",
+  "value": 125000,
+  "currency": "BRL",
+  "start_date": "2026-11-01",
+  "end_date": "2027-10-31",
+  "auto_renew": true,
+  "renewal_term_months": 12,
+  "notice_period_days": 0,
+  "term": 1,
+  "owner_id": null,
+  "metadata": null,
+  "external_references": [],
+  "created_at": "2026-10-31T12:00:00Z",
+  "updated_at": "2026-10-31T14:10:00Z"
+}
+```
 
 `updatedAt` is required; omission returns `400` with `error: "updated_at_required"` before any upstream write. A stale value returns `409` without terminating the contract.
 
 ## Webhooks
+
+Endpoint and delivery routes use `/v1/accounts/{accountId}/webhooks`. The delivery list uses that path directly and retry adds `/{deliveryId}/retry`. Endpoint operations append the local suffix beginning with `/endpoints`. The catalog comes from `GET /v1/webhooks/event-types`.
 
 ### `GET /api/webhooks/event-types`
 
@@ -770,7 +976,7 @@ Response is a complete endpoint object plus a one-time secret when signing is en
 }
 ```
 
-The URL must be public HTTPS, contain no embedded credentials, and be at most 255 bytes. The local check rejects private/reserved IP literals; Assinafy also resolves hostnames and rejects non-public destinations.
+The name is required and accepts 1–255 plain-text characters. Supply 1–100 event codes. The app maps `isActive` and `signingEnabled` to `is_active` and `signing_enabled`, both true by default. The URL must be public HTTPS, contain no embedded credentials, and be at most 255 bytes. The local check rejects private/reserved IP literals; Assinafy also resolves hostnames and rejects non-public destinations.
 
 ### `PUT /api/webhooks/endpoints/{endpointId}`
 
@@ -789,7 +995,26 @@ Request wraps any non-empty partial change:
 }
 ```
 
-Response is the complete updated endpoint. If the request turns signing on and Assinafy creates a key, the response also includes the one-time `secret`.
+Response is the complete updated endpoint. If the request turns signing on and Assinafy creates a key, the response also includes the one-time `secret`. Sending `is_active: true` or resubmitting the URL of an active endpoint releases a delivery hold. The editor omits an unchanged URL and leaves activation to Pause and Resume.
+
+```json
+{
+  "resource": "activity_event_subscription",
+  "id": "65f1c2a9b3e4d5f60718293a4b5c6d7e",
+  "name": "Contract system v2",
+  "url": "https://hooks.example.invalid/assinafy-v2",
+  "email": "webhooks@example.invalid",
+  "events": [
+    "document_ready"
+  ],
+  "is_active": true,
+  "is_held": false,
+  "held_since": null,
+  "signing_enabled": true,
+  "created_at": "2026-10-31T12:00:00Z",
+  "updated_at": "2026-10-31T12:05:00Z"
+}
+```
 
 ### `DELETE /api/webhooks/endpoints/{endpointId}`
 
@@ -860,12 +1085,16 @@ Request:
 {}
 ```
 
-Response is the new dispatch entry:
+The API attempts delivery immediately. Check `delivered` even after HTTP 200. A deleted endpoint has a null `endpoint_id` and no retry action. The response is the new dispatch entry:
 
 ```json
 {
   "resource": "activity_dispatching_history",
   "id": "new-dispatch-id",
+  "activity_id": 456,
+  "endpoint": "https://hooks.example.invalid/assinafy",
+  "payload": null,
+  "webhook_id": "9f86d081884c7d659a2feaa0c55ad015",
   "event": "document_ready",
   "endpoint_id": "65f1c2a9b3e4d5f60718293a4b5c6d7e",
   "delivered": true,

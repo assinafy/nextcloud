@@ -135,7 +135,7 @@ $estimate = [
     'needs_extra_document' => true,
     'extra_document_cost' => 1.0,
     'has_sufficient_resources' => true,
-    'breakdown' => [['code' => 'NotificationWhatsapp', 'name' => 'WhatsApp', 'quantity' => 2, 'cost' => 0.9]],
+    'breakdown' => [['code' => 'NotificationWhatsapp', 'name' => 'WhatsApp', 'quantity' => 2, 'cost' => 0.9, 'unit_cost' => 0.45]],
 ];
 $changed = $estimate;
 $changed['breakdown'][0]['quantity'] = 3;
@@ -153,10 +153,10 @@ $check(
 );
 $rejects(static fn () => ContractInput::sanitize(['start_date' => '01/01/2026']), 'Invalid contract date accepted.');
 $check(
-    ContractInput::sanitize(['updated_at' => '2026-10-31T12:00:00Z'], true) === ['updated_at' => '2026-10-31T12:00:00Z'],
+    ContractInput::sanitize(['updated_at' => '2026-10-31T12:00:00Z']) === ['updated_at' => '2026-10-31T12:00:00Z'],
     'Valid contract update timestamp rejected.',
 );
-$rejects(static fn () => ContractInput::sanitize(['updated_at' => 'tomorrow'], true), 'Loose contract update timestamp accepted.');
+$rejects(static fn () => ContractInput::sanitize(['updated_at' => 'tomorrow']), 'Loose contract update timestamp accepted.');
 
 $webhook = WebhookInput::sanitize([
     'url' => 'https://hooks.example.invalid/assinafy',

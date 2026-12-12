@@ -25,7 +25,7 @@ The connection belongs to the current Nextcloud user. Disconnecting one user doe
 5. Turn on ordered signing when each recipient must wait for the previous person. Ordered signing is required when a digital-certificate signer has any co-signers.
 6. Add an optional message and choose a deadline from 1 to 365 days.
 7. Optionally open **Track this document as a contract** and enter the contract terms.
-8. Select **Review price**. Wait while Assinafy processes a newly uploaded PDF.
+8. Select **Review price**. This uploads the PDF to the workspace without restricting it to a team. Wait while Assinafy processes the PDF.
 9. Confirm the credits, document use, balances, and availability.
 10. Select **Send for signature**.
 
@@ -33,7 +33,7 @@ Changing the file, title, recipient, method, or signing order clears the display
 
 ## Send an envelope
 
-In **Send**, select **Send several PDFs as an envelope**. Select up to 20 PDFs across your Nextcloud folders, enter an envelope name, and add up to 20 recipients. The selected filenames stay visible above the picker. Every recipient signs every selected PDF in parallel; digital-certificate signing requires a single recipient. Set the common deadline and optional message, review the combined estimate, and send once. Price review uploads the PDFs and resolves or creates the Assinafy contacts; it does not create the envelope. Envelopes require the corresponding Assinafy plan feature.
+In **Send**, select **Send several PDFs as an envelope**. Select up to 20 PDFs across your Nextcloud folders, enter an envelope name, and add up to 20 recipients. The selected filenames stay visible above the picker. Switching between envelope and single-document modes clears the selection and prepared IDs. Every recipient signs every selected PDF in parallel; digital-certificate signing requires a single recipient. Set the common deadline and optional message, review the combined estimate, and send once. Price review uploads the PDFs and resolves or creates the Assinafy contacts; it does not create the envelope. Envelopes require the corresponding Assinafy plan feature.
 
 Open **Envelopes** to page through sent envelopes and inspect each document's status. **Cancel envelope** cancels documents still open for signing and leaves completed documents unchanged. Contract terms are not included in envelope sends. An embedded Email or WhatsApp recipient can open one signing session for all envelope documents still waiting for them.
 
@@ -49,6 +49,8 @@ Open **Contracts** to search by document name or status.
 - **Renew** requires the current term number and loaded version timestamp. Assinafy advances the end date using the stored renewal term and refuses a duplicate or concurrent renewal.
 - **Terminate** requires the loaded version timestamp, changes the status to terminated, and may record a reason of up to 500 characters.
 
+The app disables renewal for terminated contracts and when the current term is unavailable. Refresh the list to retrieve missing timestamps or terms.
+
 The tracked fields are counterparty name and CPF/CNPJ, value and ISO currency, start and end dates, automatic renewal, renewal term, notice period, and current term/state returned by Assinafy.
 
 ## Webhooks
@@ -58,9 +60,9 @@ Open **Webhooks** to manage outbound event delivery.
 1. Enter a name, a public HTTPS URL, a contact email, and one or more event types.
 2. Keep **Sign webhook deliveries** enabled unless the receiver cannot verify Standard Webhooks signatures.
 3. Select **Create endpoint**.
-4. Copy and store the returned secret before leaving the page.
+4. Copy and store the returned secret before leaving **Webhooks**. Leaving this tab clears the displayed secret.
 
-Pausing stops new deliveries. Resuming also releases an endpoint that Assinafy held after repeated failures. Rotating a secret disables the old secret immediately. A manual retry creates another delivery attempt for the selected history entry.
+Pausing stops new deliveries. Resuming also releases an endpoint that Assinafy held after repeated failures. Rotating a secret disables the old secret immediately. A held endpoint appears as **Paused**. Editing its name or events leaves the hold in place. Changing its URL while active or selecting **Resume** releases it. A manual retry sends the event immediately and reports whether the new attempt succeeded. A deleted endpoint cannot be retried.
 
 ## Recover from errors
 
@@ -70,4 +72,4 @@ Pausing stops new deliveries. Resuming also releases an endpoint that Assinafy h
 - **Price changed:** review the replacement estimate before sending.
 - **Session expired:** connect Assinafy again. Rotating refresh tokens are never replayed after an uncertain refresh result.
 - **Embedded signing unavailable:** ask a workspace administrator to confirm the Embed plan feature and the exact public Nextcloud origin in Assinafy, then verify that the recipient was sent as embedded.
-- **Send result unknown after a connection loss:** check **Documents** before starting another send. Do not assume the assignment failed only because its response did not arrive.
+- **Send result unknown after a connection loss:** check **Documents** or **Envelopes** before starting another send. Do not assume the assignment failed only because its response did not arrive.

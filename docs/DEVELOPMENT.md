@@ -32,7 +32,7 @@ Use an Assinafy OAuth client whose callback points to the development Nextcloud 
 make check
 ```
 
-The dependency-free runner covers domain validation and mocked service contracts when Composer dependencies are unavailable: recipient mappings, quote payloads, paid-send guards, contract create/edit rules, OAuth attempt handling, and both session-storage backends. When `vendor/` is installed, `make check` also runs PHPUnit 12.5. The JavaScript check includes date rendering under a negative UTC offset. `tests/info.xsd` is the App Store metadata schema snapshot used by `make check`; refresh it from the official URL when changing metadata. The CI matrix covers PHP 8.3, 8.4, and 8.5.
+The dependency-free runner covers domain validation and mocked service contracts when Composer dependencies are unavailable: recipient mappings, quote payloads, paid-send guards, contract create/edit rules, OAuth attempt handling, and both session-storage backends. When `vendor/` is installed, `make check` also runs PHPUnit 12.5. JavaScript tests cover calendar dates in a negative UTC offset, keyboard navigation, connection expiry and selection of the next document for embedded signing. PHPUnit exercises all six verification and notification combinations for assignments and envelopes. `tests/info.xsd` is the App Store metadata schema snapshot used by `make check`; refresh it from the official URL when changing metadata. The CI matrix covers PHP 8.3, 8.4, and 8.5.
 
 Live checks require a running Nextcloud instance and a controlled Assinafy workspace:
 
@@ -47,7 +47,7 @@ Live checks require a running Nextcloud instance and a controlled Assinafy works
 9. Disconnect and confirm the next protected operation requires reconnection.
 10. On Nextcloud 31, verify encrypted session storage and reconnect. Upgrade that instance to Nextcloud 32 or later and verify that the session survives repeated reads and stays `ICrypto`-encrypted; run `occ maintenance:repair` and verify it becomes lazy sensitive user configuration. With an expired access token, open Webhooks and verify the parallel requests refresh once.
 
-Paid sends should use a dedicated workspace and recorded spending limit. Assignment and envelope creation send `max_total_credits` from the accepted estimate. Neither operation is automatically retried after an uncertain response; check document state before another send.
+Use a dedicated workspace and a recorded spending limit for paid sends. A zero-credit send can still consume document allowance and send invitations. Assignment and envelope creation send `max_total_credits` from the accepted estimate. Neither operation is automatically retried after an uncertain response; check document state before another send.
 
 ## Add a route
 

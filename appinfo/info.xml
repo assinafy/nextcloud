@@ -11,9 +11,9 @@ Supported signature and notification methods include email, WhatsApp, biometric 
 
 Requires an Assinafy account. An administrator registers the Assinafy OAuth client once; each user then connects one Assinafy workspace.
 
-**Data sent to Assinafy:** selecting Review price uploads the selected PDFs to Assinafy (https://www.assinafy.com.br). Envelope price review also resolves contacts using the recipients' names, email addresses, phone numbers and CPF/CNPJ; single-document sends transmit these details when sending. Contract terms and webhook settings are sent when a user saves them. OAuth tokens stay encrypted on the Nextcloud server and never reach the browser.
+**Data sent to Assinafy:** selecting Review price uploads the selected PDFs to Assinafy (https://www.assinafy.com.br). These uploads are visible to the workspace without a team restriction. Envelope price review also resolves contacts using the recipients' names, email addresses, phone numbers and CPF/CNPJ; single-document sends transmit these details when sending. Contract terms and webhook settings are sent when a user saves them. OAuth tokens stay encrypted on the Nextcloud server and never reach the browser.
     ]]></description>
-    <version>0.5.1</version>
+    <version>0.5.2</version>
     <licence>MIT</licence>
     <author homepage="https://www.assinafy.com.br">Assinafy</author>
     <documentation>

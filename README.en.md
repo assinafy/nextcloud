@@ -18,7 +18,7 @@ Once the app is listed in the Nextcloud App Store, install **Assinafy** from **A
 
 ```sh
 cd /path/to/nextcloud/apps
-tar -xzf assinafy-0.5.1.tar.gz
+tar -xzf assinafy-0.5.2.tar.gz
 php /path/to/nextcloud/occ app:enable assinafy
 ```
 
@@ -56,17 +56,17 @@ The integration discovers the authorization, token, revocation, and protected-re
 8. Select **Review price**. The app uploads the PDF, waits for Assinafy metadata processing, and requests the current `virtual` assignment estimate.
 9. Review total credits, balances, itemized charges, extra document use, and resource availability.
 10. Select **Send for signature**. The server obtains a new estimate and rejects the send when any charge component changed or resources are insufficient.
-11. To send several PDFs, select **Send several PDFs as an envelope**, enter its name, choose up to 20 PDFs and 20 recipients, then review and send. Recipients sign every selected PDF in parallel; certificate signing requires one recipient. Embedded Email/WhatsApp recipients can sign the whole envelope inside Nextcloud. Use **Envelopes** to track each document or cancel unsigned documents. Envelope sends do not include contract terms.
+11. To send several PDFs, select **Send several PDFs as an envelope**, enter its name, choose up to 20 PDFs and 20 recipients, then review and send. Recipients sign every selected PDF in parallel; certificate signing requires one recipient. Embedded Email/WhatsApp recipients can sign the whole envelope inside Nextcloud. Switching send modes clears the file selection. Price review can create missing contacts. Use **Envelopes** to track each document or cancel unsigned documents. Envelope sends do not include contract terms.
 12. Use **Documents** to read recent Assinafy document state.
 13. Use **Contracts** to search tracked terms, edit them, renew from the current term, or terminate with an optional reason. Every change requires the current `updated_at` precondition.
-14. Use **Webhooks** to create, pause, resume, delete, or rotate a webhook endpoint; inspect recent deliveries; and retry a failed delivery.
+14. Use **Webhooks** to create, pause, resume, delete, or rotate a webhook endpoint; inspect recent deliveries; and retry a failed delivery. Check the result of the new attempt. Use **Resume** to release an endpoint held after repeated failures.
 15. In **Documents** or **Envelopes**, open the action for an unfinished embedded recipient. Each action mints a single-use session and loads Assinafy in an iframe.
 
-When webhook signing is enabled, store the returned `whsec_…` secret immediately. OAuth applications receive it only when Assinafy creates it or rotates it. Receivers must verify the Standard Webhooks headers against the unmodified request body and reject stale timestamps.
+When webhook signing is enabled, store the returned `whsec_…` secret before leaving **Webhooks**. OAuth applications receive it only when Assinafy creates it or rotates it. Receivers must verify the Standard Webhooks headers against the unmodified request body and reject stale timestamps.
 
 ## Operation boundaries
 
-- The file picker uses Nextcloud's user-scoped file API. A file ID outside the authenticated user's file tree is rejected.
+- Price review uploads PDFs to the workspace without a team restriction. Check who can access that workspace first. The file picker uses Nextcloud's user-scoped file API. A file ID outside the authenticated user's file tree is rejected.
 - Assinafy does not allow OAuth applications to manage embed origins. A workspace administrator registers the exact Nextcloud origin outside this extension; the extension can then mint short-lived sessions for recipients created as embedded.
 - A send uses `method: "virtual"`; no signature fields are placed on the document.
 - A1 and A3 are signer-side ICP-Brasil certificate media handled by the same `DigitalCertificate` method.

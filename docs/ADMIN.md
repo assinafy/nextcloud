@@ -42,6 +42,8 @@ Back up the Nextcloud instance secret and configuration with the database. Chang
 
 Nextcloud authentication and CSRF protection apply to every application write. The OAuth callback is the only state-changing route exempt from CSRF because the random OAuth state and authenticated Nextcloud session bind the response.
 
+Price review uploads the selected PDFs without a team ID. Everyone in the connected workspace can see them. Review workspace membership before granting access. Reviewing an envelope can also create missing Assinafy contacts.
+
 Assinafy still enforces workspace role, plan, feature, balance, and scope permissions. A Nextcloud administrator configuring the client does not grant an Assinafy user owner-only access.
 
 ## Webhook receiver requirements

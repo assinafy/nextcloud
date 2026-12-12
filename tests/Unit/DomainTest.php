@@ -201,6 +201,29 @@ final class DomainTest extends TestCase
     }
 
     #[Test]
+    public function invalidCostComponentsCannotBeQuoted(): void
+    {
+        $estimate = [
+            'documents' => 1, 'credits' => 0, 'total_credits' => 0, 'needs_extra_document' => false,
+            'extra_document_cost' => 1, 'has_sufficient_resources' => true, 'breakdown' => [],
+        ];
+        Quote::fingerprint($estimate);
+        foreach (
+            [
+                ['breakdown' => null], ['breakdown' => [['name' => []]]], ['credits' => null],
+                ['needs_extra_document' => true, 'extra_document_cost' => null], ['total_credits' => INF],
+            ] as $invalid
+        ) {
+            try {
+                Quote::fingerprint($invalid + $estimate);
+                self::fail('An invalid cost component was accepted.');
+            } catch (AssinafyException $error) {
+                self::assertSame('invalid_response', $error->errorCode());
+            }
+        }
+    }
+
+    #[Test]
     public function quoteRequiresTheDocumentedTotal(): void
     {
         $this->expectException(AssinafyException::class);
@@ -249,11 +272,11 @@ final class DomainTest extends TestCase
     {
         self::assertSame(
             ['updated_at' => '2026-10-31T12:00:00.123-03:00'],
-            ContractInput::sanitize(['updated_at' => '2026-10-31T12:00:00.123-03:00'], true),
+            ContractInput::sanitize(['updated_at' => '2026-10-31T12:00:00.123-03:00']),
         );
 
         $this->expectException(AssinafyException::class);
-        ContractInput::sanitize(['updated_at' => 'tomorrow'], true);
+        ContractInput::sanitize(['updated_at' => 'tomorrow']);
     }
 
     #[Test]

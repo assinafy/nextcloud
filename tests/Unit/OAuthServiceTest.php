@@ -185,8 +185,7 @@ final class OAuthServiceTest extends TestCase
         self::assertSame(['lock', 'unlock', 'lock', 'unlock'], $this->events);
     }
 
-    #[Test]
-    public function failedConnectionRevokesTheUnusedRefreshGrant(): void
+    private function pendingAttempt(): void
     {
         $this->put('oauth_attempt', [
             'state' => 'expected-state',
@@ -197,6 +196,39 @@ final class OAuthServiceTest extends TestCase
             'tokenEndpoint' => OAuthService::API_ORIGIN . '/oauth/token',
             'revocationEndpoint' => OAuthService::API_ORIGIN . '/oauth/revoke',
         ]);
+    }
+
+    #[Test]
+    public function connectionRefreshAndDisconnectUseTheLatestGrant(): void
+    {
+        $this->pendingAttempt();
+        $tokens = ['token_type' => 'Bearer', 'expires_in' => 3600, 'scope' => 'documents:read account:read'];
+        $this->respondWith([
+            $this->response(200, ['access_token' => 'initial', 'refresh_token' => 'first'] + $tokens),
+            $this->response(200, ['sub' => 'example', 'name' => 'Example User', 'email' => 'user@example.invalid']),
+            $this->response(200, ['status' => 200, 'data' => [['id' => 'account', 'name' => 'Example Workspace']]]),
+            $this->response(200, ['access_token' => 'replacement', 'refresh_token' => 'second'] + $tokens),
+            $this->response(200, []),
+        ]);
+        $session = $this->oauth->complete('expected-state', 'authorization-code', OAuthService::ISSUER);
+        self::assertSame('account', $session['accountId']);
+        self::assertSame(['documents:read', 'account:read'], $session['scopes']);
+        self::assertArrayNotHasKey($this->key('oauth_attempt'), $this->userValues);
+        self::assertSame('initial', $this->oauth->accessToken());
+        $this->oauth->refresh(true, 'initial');
+        self::assertSame('replacement', $this->oauth->accessToken());
+        $this->oauth->disconnect();
+        self::assertNull($this->oauth->session());
+        parse_str($this->requests[3][2]['body'], $refresh);
+        parse_str($this->requests[4][2]['body'], $revoke);
+        self::assertSame('first', $refresh['refresh_token']);
+        self::assertSame('second', $revoke['token']);
+    }
+
+    #[Test]
+    public function failedConnectionRevokesTheUnusedRefreshGrant(): void
+    {
+        $this->pendingAttempt();
         $responses = [
             $this->response(200, ['access_token' => 'access', 'refresh_token' => 'refresh', 'expires_in' => 3600, 'token_type' => 'Bearer']),
             $this->response(200, ['status' => 200, 'data' => []]),
@@ -216,6 +248,24 @@ final class OAuthServiceTest extends TestCase
         self::assertSame('refresh', $revocation['token']);
         self::assertSame('refresh_token', $revocation['token_type_hint']);
         self::assertArrayNotHasKey($this->key('oauth_session'), $this->userValues);
+    }
+
+    #[Test]
+    public function unreadableRefreshBodyRetiresTheGrantWithoutReplay(): void
+    {
+        $this->put('oauth_session', $this->session());
+        $response = $this->createStub(IResponse::class);
+        $response->method('getStatusCode')->willReturn(200);
+        $response->method('getBody')->willThrowException(new RuntimeException('Interrupted response'));
+        $this->respondWith([$response]);
+        try {
+            $this->oauth->accessToken();
+            self::fail('An interrupted response kept a rotating grant.');
+        } catch (AssinafyException $error) {
+            self::assertSame('session_expired', $error->errorCode());
+            self::assertNull($this->oauth->session());
+            self::assertCount(1, $this->requests);
+        }
     }
 
     #[Test]
