@@ -40,10 +40,10 @@ Live checks require a running Nextcloud instance and a controlled Assinafy works
 2. Connect and confirm one workspace.
 3. Upload a non-sensitive PDF smaller than 25 MB.
 4. Estimate and send once with every enabled signature method, both notification channels for biometric and certificate methods, a biometric CPF, and certificate CPF/CNPJ identities.
-5. Confirm delivery, signing status, and the final Assinafy document.
+5. In **Documents**, open **Notifications** and check delivery for each signer. Check the signature status and final document separately. Repeat at desktop and mobile widths and verify that both send buttons remain reachable by scrolling.
 6. Register the exact Nextcloud origin in Assinafy, send an email-verified embedded recipient one PDF and one two-PDF envelope, open each signing action, and confirm a fresh iframe session is created. Live WhatsApp signing is not required.
 7. Inspect the envelope's individual document statuses and cancel its unsigned documents. Then create contract terms, edit with the current timestamp, renew from the current term, and terminate a separate contract.
-8. Create a public HTTPS webhook receiver, verify a signed delivery, force a failed delivery, retry it, rotate the secret, and verify the new secret.
+8. Create a public HTTPS webhook receiver and select **Send test**. Verify the signature and manual delivery record. Check that a test leaves a held endpoint paused. Retry a failed delivery, rotate the secret and verify the next signature.
 9. Disconnect and confirm the next protected operation requires reconnection.
 10. On Nextcloud 31, verify encrypted session storage and reconnect. Upgrade that instance to Nextcloud 32 or later and verify that the session survives repeated reads and stays `ICrypto`-encrypted; run `occ maintenance:repair` and verify it becomes lazy sensitive user configuration. With an expired access token, open Webhooks and verify the parallel requests refresh once.
 

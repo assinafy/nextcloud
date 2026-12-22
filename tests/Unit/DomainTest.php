@@ -282,7 +282,9 @@ final class DomainTest extends TestCase
     #[Test]
     public function itRejectsPrivateOrCredentialedWebhookUrls(): void
     {
-        foreach (['https://127.0.0.1/hook', 'https://user@example.invalid/hook', 'http://hooks.example.invalid'] as $url) {
+        $urls = ['https://127.0.0.1/hook', 'https://user@example.invalid/hook', 'http://hooks.example.invalid',
+            'https://localhost./hook', 'https://192.0.2.1/hook', 'https://[::ffff:127.0.0.1]/hook'];
+        foreach ($urls as $url) {
             try {
                 WebhookInput::sanitize(['url' => $url, 'email' => 'webhooks@example.invalid', 'events' => ['document_signed']]);
                 self::fail('Expected invalid webhook URL to be rejected.');
@@ -290,6 +292,15 @@ final class DomainTest extends TestCase
                 self::assertTrue(true);
             }
         }
+    }
+
+    #[Test]
+    public function webhookLabelsAreOptionalAndNullFlagsCannotDisableSigning(): void
+    {
+        $endpoint = ['email' => 'hooks@example.invalid', 'url' => 'https://hooks.example.invalid', 'events' => ['document_ready']];
+        self::assertEquals($endpoint, WebhookInput::sanitize($endpoint + ['name' => '']));
+        $this->expectException(AssinafyException::class);
+        WebhookInput::sanitize(['signing_enabled' => null], true);
     }
 
     #[Test]

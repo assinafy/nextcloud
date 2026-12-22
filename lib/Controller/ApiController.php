@@ -104,6 +104,12 @@ final class ApiController extends Controller
     }
 
     #[NoAdminRequired]
+    public function notificationHistory(string $documentId): DataResponse
+    {
+        return $this->run(fn (): array => ['items' => $this->client->notificationHistory($documentId)]);
+    }
+
+    #[NoAdminRequired]
     public function envelopes(int $page = 1): DataResponse
     {
         return $this->run(fn (): array => ['items' => $this->client->envelopes($page)]);
@@ -229,6 +235,13 @@ final class ApiController extends Controller
     public function rotateWebhookSecret(string $endpointId): DataResponse
     {
         return $this->run(fn (): array => ['secret' => $this->client->rotateWebhookSecret($endpointId)]);
+    }
+
+    #[NoAdminRequired]
+    #[UserRateLimit(limit: 10, period: 600)]
+    public function testWebhookEndpoint(string $endpointId): DataResponse
+    {
+        return $this->run(fn (): array => $this->client->testWebhookEndpoint($endpointId));
     }
 
     #[NoAdminRequired]

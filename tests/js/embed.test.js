@@ -11,6 +11,7 @@ test('embedded signing uses the first pending document still waiting for that re
 		{...pending, status: 'rejected_by_user'},
 		{...pending, is_closed: true},
 		{...pending, signers: [{...signer, completed: true}]},
+		{...pending, signers: [{id: signer.id}]},
 		{...pending, signers: []},
 		pending,
 	];

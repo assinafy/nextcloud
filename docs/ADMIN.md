@@ -58,6 +58,8 @@ The app manages Assinafy outbound endpoints; it is not itself a webhook receiver
 - deduplicate by `webhook-id`;
 - return a `2xx` response only after durable acceptance.
 
+Use **Send test** to verify one endpoint before enabling regular delivery. Accept the `webhook_test` event even though it is absent from the subscription catalog. Its subject is the endpoint and its payload and origin are null. The receiver has ten seconds to respond. A test can reach an inactive or held endpoint and leaves its state unchanged. The limit is ten tests per user per ten minutes.
+
 Never put a webhook signing secret into Nextcloud app configuration unless a separate receiver implementation is designed to consume it.
 
 ## Upgrade

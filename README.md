@@ -18,7 +18,7 @@ Quando o app estiver disponível na App Store do Nextcloud, instale o **Assinafy
 
 ```sh
 cd /caminho/para/nextcloud/apps
-tar -xzf assinafy-0.5.2.tar.gz
+tar -xzf assinafy-0.6.0.tar.gz
 php /caminho/para/nextcloud/occ app:enable assinafy
 ```
 
@@ -53,14 +53,15 @@ A integração descobre os endpoints de autorização, token, revogação e recu
 
 6. Escolha assinatura em paralelo ou em ordem. Na assinatura em ordem, cada signatário recebe um `step` iniciado em 1. Um signatário com certificado digital que tenha cossignatários exige assinatura em ordem, para que cada signatário com certificado fique sozinho em sua etapa.
 7. Opcionalmente, adicione a mensagem aos signatários, o prazo de assinatura e os termos do ciclo de vida do contrato.
-8. Selecione **Revisar preço**. O app envia o PDF, aguarda o processamento dos metadados na Assinafy e solicita a estimativa atual da solicitação `virtual`.
+8. Selecione **Revisar preço**. O app envia o PDF, aguarda o processamento e solicita a estimativa da assinatura `virtual` com as opções de verificação, notificação, ordem e assinatura incorporada escolhidas.
 9. Revise o total de créditos, os saldos, as cobranças detalhadas, o uso de documento extra e a disponibilidade de recursos.
 10. Selecione **Enviar para assinatura**. O servidor obtém uma nova estimativa e recusa o envio quando algum componente da cobrança mudou ou os recursos são insuficientes.
 11. Para enviar vários PDFs, selecione **Enviar vários PDFs como um envelope**, informe o nome, escolha até 20 PDFs e 20 signatários e revise o preço antes de enviar. Os signatários assinam todos os PDFs em paralelo; certificado digital exige um único signatário. Signatários incorporados por e-mail ou WhatsApp podem assinar todo o envelope dentro do Nextcloud. Ao mudar o modo de envio, selecione os arquivos novamente. A revisão do preço pode criar contatos ausentes. Use **Envelopes** para acompanhar cada documento ou cancelar os documentos não assinados. O envio de envelopes não inclui termos de contrato.
-12. Use **Documentos** para consultar o estado recente dos documentos na Assinafy.
+12. Em **Documentos**, consulte o status da assinatura. Selecione **Notificações** para ver as tentativas de entrega a cada signatário e os motivos de falha. A abertura do convite não confirma a assinatura.
 13. Use **Contratos** para pesquisar os termos acompanhados, editá-los, renová-los a partir do termo vigente ou encerrá-los com um motivo opcional. Toda alteração exige a pré-condição do `updated_at` atual.
-14. Use **Webhooks** para criar, pausar, retomar, excluir ou rotacionar o segredo de um endpoint de webhook; consultar as entregas recentes; e reenviar uma entrega que falhou. Confira o resultado da nova tentativa. Use **Retomar** para liberar um endpoint pausado após falhas repetidas.
+14. Em **Webhooks**, crie ou edite um endpoint, escolha os eventos e salve o segredo. **Enviar teste** verifica o receptor mesmo com o endpoint pausado. Confira o resultado da entrega. Você pode reenviar uma entrega que falhou, pausar ou retomar o endpoint, rotacionar o segredo ou excluir o endpoint.
 15. Em **Documentos** ou **Envelopes**, abra a ação de um signatário incorporado que ainda não concluiu. Cada ação cria uma sessão de uso único e carrega a Assinafy em um iframe.
+16. Selecione **Desconectar** para remover a conexão do usuário atual e solicitar a revogação.
 
 Quando a assinatura de webhooks estiver habilitada, guarde o segredo `whsec_…` retornado antes de sair de **Webhooks**. Aplicativos OAuth só o recebem quando a Assinafy o cria ou rotaciona. Os receptores devem verificar os cabeçalhos do Standard Webhooks sobre o corpo da requisição sem alterações e rejeitar carimbos de tempo antigos.
 

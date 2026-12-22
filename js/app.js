@@ -1,17 +1,17 @@
 (function () {
 	'use strict';
 
-	const formatDate = (input, locale) => {
+	const formatDate = (input, locale, timeStyle) => {
 		if (!input) return '—';
 		const value = typeof input === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input)
 			? `${input}T00:00:00`
 			: input;
 		const date = new Date(value);
 		const language = locale || (typeof document === 'undefined' ? 'en' : document.documentElement.lang || 'en');
-		return Number.isNaN(date.valueOf()) ? String(input) : new Intl.DateTimeFormat(language, {dateStyle: 'medium'}).format(date);
+		return Number.isNaN(date.valueOf()) ? String(input) : new Intl.DateTimeFormat(language, {dateStyle: 'medium', timeStyle}).format(date);
 	};
 	const waitingForSigner = (doc, signerId) => doc.status === 'pending_signature' && doc.is_closed !== true
-		&& (doc.assignment?.signers ?? doc.signers ?? []).find((signer) => signer.id === signerId && signer.completed !== true);
+		&& (doc.assignment?.signers ?? doc.signers ?? []).find((signer) => signer.id === signerId && signer.completed === false);
 	const endsSession = (status, code) => status === 401 && (code === 'session_expired' || code === 'not_connected');
 	const tabIndexForKey = (current, length, key) => {
 		if (current < 0 || length < 1) return null;
@@ -174,9 +174,10 @@
 		} else {
 			resetSendForm();
 			$('#assinafy-embed-dialog').close();
+			$('#assinafy-history-dialog').close();
 			state.contracts = [];
 			state.webhookEndpoints = [];
-			state.editingEndpointId = null;
+			resetWebhookEditor();
 			showSecret(null);
 			$('#assinafy-connection-state').textContent = configured ? tr('Not connected') : tr('Setup required');
 			$('#assinafy-connection-state').className = 'assinafy-status';
@@ -577,6 +578,7 @@
 		$('#assinafy-send-form').reset();
 		$('.assinafy-contract-details').open = false;
 		$('#assinafy-ordered').disabled = false;
+		$('#assinafy-title').maxLength = 250;
 		$('.assinafy-contract-details').hidden = false;
 		$('#assinafy-recipients').replaceChildren();
 		addRecipient();
@@ -595,6 +597,13 @@
 				cell(item.id),
 			);
 			const actions = document.createElement('td');
+			if (item.assignment) {
+				const history = document.createElement('button');
+				history.type = 'button';
+				history.textContent = tr('Notifications');
+				history.addEventListener('click', () => withBusy(history, tr('Opening…'), () => showNotifications(item)).catch(report));
+				actions.append(history);
+			}
 			(item.assignment?.signing_urls || []).filter(({embedded}) => embedded === true).forEach(({signer_id: signerId}) => {
 				const signer = waitingForSigner(item, signerId);
 				if (signer) actions.append(embedButton(item.id, signerId, signer.full_name));
@@ -610,6 +619,31 @@
 		$('#assinafy-documents-prev').disabled = state.documentPage === 1;
 		$('#assinafy-documents-next').disabled = data.items.length < 50;
 		$('#assinafy-documents-page').textContent = tr('Page {number}', {number: state.documentPage});
+	}
+
+	async function showNotifications(doc) {
+		const data = await api(`/api/documents/${encodeURIComponent(doc.id)}/notification-history`);
+		if (!state.connected || $('#assinafy-panel-documents').hidden) return;
+		const labels = {sent: tr('Sent'), delivered: tr('Delivered'), opened: tr('Opened'), failed: tr('Failed')};
+		const timestamp = (value) => cell(formatDate(value, undefined, 'short'));
+		const rows = data.items.flatMap(({signer_id: id, notification_history: entries}) => {
+			const signer = doc.assignment.signers?.find((person) => person.id === id);
+			return entries.map((entry) => {
+				const row = document.createElement('tr');
+				row.append(
+					cell(signer?.full_name || id), cell(signer?.notification_methods?.[0]), cell(entry.event),
+					cell(labels[entry.status] || entry.status), timestamp(entry.sent_at), timestamp(entry.delivered_at),
+					timestamp(entry.opened_at), timestamp(entry.failed_at), cell(entry.error_message || entry.error_code),
+				);
+				return row;
+			});
+		});
+		$('#assinafy-history-title').textContent = tr('Notifications for {document}', {document: doc.name || doc.id});
+		$('#assinafy-history').replaceChildren(table(
+			[tr('Full name'), tr('Notification'), tr('Event'), tr('Status'), tr('Sent'), tr('Delivered'), tr('Opened'), tr('Failed'), tr('Reason')],
+			rows, tr('No notification attempts yet.'),
+		));
+		$('#assinafy-history-dialog').showModal();
 	}
 
 	async function loadEnvelopes() {
@@ -653,6 +687,7 @@
 			try {
 				await withBusy(button, tr('Opening…'), async () => {
 					const session = await api(`/api/documents/${encodeURIComponent(documentId)}/signers/${encodeURIComponent(signerId)}/embed-session`, {method: 'POST', body: {}});
+					if (!state.connected || !button.isConnected || button.closest('[hidden]')) return;
 					$('#assinafy-embed-frame').src = session.url;
 					$('#assinafy-embed-dialog').showModal();
 				});
@@ -805,6 +840,7 @@
 			const actions = document.createElement('td');
 			[
 				['edit', tr('Edit')],
+				['test', tr('Send test')],
 				['toggle', paused ? tr('Resume') : tr('Pause')],
 				['signing', endpoint.signing_enabled === true ? tr('Disable signing') : tr('Enable signing')],
 				['rotate', tr('Rotate secret')],
@@ -934,6 +970,9 @@
 			editWebhook(endpoint);
 			return;
 		}
+		if (button.dataset.webhookAction === 'test') {
+			return sendWebhook(button, `/api/webhooks/endpoints/${id}/test`);
+		}
 		if (button.dataset.webhookAction === 'toggle') {
 			await api(`/api/webhooks/endpoints/${id}`, {method: 'PUT', body: {changes: {is_active: endpointPaused(endpoint)}}});
 			await loadWebhooks();
@@ -948,7 +987,8 @@
 		}
 		if (button.dataset.webhookAction === 'rotate') {
 			if (!window.confirm(tr('Rotate this webhook secret? Existing verifiers must be updated.'))) return;
-			const data = await api(`/api/webhooks/endpoints/${id}/secret/rotate`, {method: 'POST', body: {}});
+			const data = await withBusy(button, tr('Saving…'), () =>
+				api(`/api/webhooks/endpoints/${id}/secret/rotate`, {method: 'POST', body: {}}));
 			showSecret(data.secret);
 			return;
 		}
@@ -963,10 +1003,13 @@
 	async function retryDelivery(event) {
 		const button = event.target.closest('[data-delivery-id]');
 		if (!button) return;
-		const attempt = await withBusy(button, tr('Sending…'), () =>
-			api(`/api/webhooks/deliveries/${encodeURIComponent(button.dataset.deliveryId)}/retry`, {method: 'POST', body: {}}));
+		return sendWebhook(button, `/api/webhooks/deliveries/${encodeURIComponent(button.dataset.deliveryId)}/retry`);
+	}
+
+	async function sendWebhook(button, path) {
+		const attempt = await withBusy(button, tr('Sending…'), () => api(path, {method: 'POST', body: {}}));
 		if (attempt.delivered === true) announce(tr('The webhook was delivered.'), 'success');
-		else announce(tr('The webhook delivery failed again.'), 'error');
+		else announce(tr('The webhook delivery failed.'), 'error');
 		await loadWebhooks();
 	}
 
@@ -1018,6 +1061,7 @@
 	$('#assinafy-envelope-mode').addEventListener('change', () => {
 		clearFileSelection();
 		$('#assinafy-title').value = '';
+		$('#assinafy-title').maxLength = isEnvelope() ? 255 : 250;
 		$('#assinafy-ordered').checked = false;
 		$('#assinafy-ordered').disabled = isEnvelope();
 		$('.assinafy-contract-details').hidden = isEnvelope();

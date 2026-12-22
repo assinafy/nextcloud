@@ -32,6 +32,18 @@ final class FileServiceTest extends TestCase
     }
 
     #[Test]
+    public function missingFileUsesThePublicNotFoundError(): void
+    {
+        try {
+            $this->service(new NotFoundException())->pdf(123);
+            self::fail('Missing PDF was accepted.');
+        } catch (AssinafyException $error) {
+            self::assertSame('file_not_found', $error->errorCode());
+            self::assertSame(404, $error->httpStatus());
+        }
+    }
+
+    #[Test]
     public function parentTraversalIsAMissingFolderNotAServerError(): void
     {
         try {
@@ -55,6 +67,7 @@ final class FileServiceTest extends TestCase
     {
         $folder = $this->createStub(Folder::class);
         $folder->method('get')->willThrowException($failure);
+        $folder->method('getById')->willThrowException($failure);
         $root = $this->createStub(IRootFolder::class);
         $root->method('getUserFolder')->willReturn($folder);
         $user = $this->createStub(IUser::class);

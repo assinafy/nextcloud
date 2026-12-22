@@ -24,7 +24,7 @@ The extension starts from a user-owned Nextcloud file and completes the Assinafy
 
 ## Operating Context
 
-Users select a PDF of at most 25 MB, add up to 50 recipients, choose ordered or parallel signing, review the current Assinafy estimate, and send. Supported verification paths are email, WhatsApp, biometric identity verification, and A1/A3 digital certificate. Email- and WhatsApp-verified recipients may sign in an embedded Assinafy frame after an administrator registers the Nextcloud origin. Biometric and digital-certificate signers may receive notifications by email or WhatsApp. Contract terms may be recorded with the sent document. Envelopes send up to 20 PDFs to the same 1–20 recipients in parallel, with a single recipient for certificate signing. Separate work areas cover envelopes, sent documents, contract lifecycle actions, webhook endpoints, and webhook delivery retries.
+Users select a PDF of at most 25 MB, add up to 50 recipients, choose ordered or parallel signing, review the current Assinafy estimate, and send. Supported verification paths are email, WhatsApp, biometric identity verification, and A1/A3 digital certificate. Email- and WhatsApp-verified recipients may sign in an embedded Assinafy frame after an administrator registers the Nextcloud origin. Biometric and digital-certificate signers may receive notifications by email or WhatsApp. Contract terms may be recorded with the sent document. Envelopes send up to 20 PDFs to the same 1–20 recipients in parallel, with a single recipient for certificate signing. Separate work areas cover envelopes, sent documents, recipient notification history, contract lifecycle actions, webhook endpoints, test deliveries and retries.
 
 ## Capabilities and Constraints
 

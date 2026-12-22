@@ -25,7 +25,7 @@ The connection belongs to the current Nextcloud user. Disconnecting one user doe
 5. Turn on ordered signing when each recipient must wait for the previous person. Ordered signing is required when a digital-certificate signer has any co-signers.
 6. Add an optional message and choose a deadline from 1 to 365 days.
 7. Optionally open **Track this document as a contract** and enter the contract terms.
-8. Select **Review price**. This uploads the PDF to the workspace without restricting it to a team. Wait while Assinafy processes the PDF.
+8. Select **Review price**. This uploads the PDF to the workspace without restricting it to a team. Wait while Assinafy processes the PDF and checks your choices, including signing order and embedded signing.
 9. Confirm the credits, document use, balances, and availability.
 10. Select **Send for signature**.
 
@@ -40,6 +40,8 @@ Open **Envelopes** to page through sent envelopes and inspect each document's st
 ## Documents
 
 Open **Documents** to search recent Assinafy documents or filter by status. The list displays the Assinafy document ID so support and API operations can refer to the same resource. For an unfinished embedded recipient, select **Open signing**. Assinafy sends that recipient's verification code through the configured email or WhatsApp channel. Closing and reopening creates a fresh single-use session.
+
+Select **Notifications** on a sent document to see attempts by recipient, channel and event. The table shows when an invitation was sent, delivered, opened or failed. A dash means no information is available. Check the reason for a failed invitation before contacting the recipient. Email clients sometimes open messages automatically, and WhatsApp users can disable read receipts. Check the signature status separately.
 
 ## Contract lifecycle
 
@@ -57,12 +59,17 @@ The tracked fields are counterparty name and CPF/CNPJ, value and ISO currency, s
 
 Open **Webhooks** to manage outbound event delivery.
 
-1. Enter a name, a public HTTPS URL, a contact email, and one or more event types.
+1. Enter a public HTTPS URL, a contact email and one or more event types. A name is optional.
 2. Keep **Sign webhook deliveries** enabled unless the receiver cannot verify Standard Webhooks signatures.
 3. Select **Create endpoint**.
 4. Copy and store the returned secret before leaving **Webhooks**. Leaving this tab clears the displayed secret.
+5. Select **Send test** to send one test event to that receiver. Check the result in **Recent deliveries**. The test works on a paused endpoint and leaves it paused.
 
-Pausing stops new deliveries. Resuming also releases an endpoint that Assinafy held after repeated failures. Rotating a secret disables the old secret immediately. A held endpoint appears as **Paused**. Editing its name or events leaves the hold in place. Changing its URL while active or selecting **Resume** releases it. A manual retry sends the event immediately and reports whether the new attempt succeeded. A deleted endpoint cannot be retried.
+Pausing stops new deliveries. Resuming also releases an endpoint that Assinafy held after repeated failures. Rotating a secret disables the old secret immediately. A held endpoint appears as **Paused**. Editing its name or events leaves the hold in place. Changing its URL while active or selecting **Resume** releases it. A manual retry sends the event immediately and reports whether the new attempt succeeded. A successful retry lifts a delivery hold. A deleted endpoint cannot be retried.
+
+## Disconnect
+
+Select **Disconnect** and confirm to remove the local connection. Existing documents, contacts, contracts and webhooks remain in Assinafy.
 
 ## Recover from errors
 

@@ -192,7 +192,7 @@ declare(strict_types=1);
 		<form id="assinafy-webhook-form" class="assinafy-work-block">
 			<h3><?php p($l->t('Add an endpoint')); ?></h3>
 			<div class="assinafy-form-grid">
-				<label><?php p($l->t('Name')); ?><input id="assinafy-webhook-name" type="text" maxlength="255" required></label>
+				<label><?php p($l->t('Name')); ?><input id="assinafy-webhook-name" type="text" maxlength="255"></label>
 				<label><?php p($l->t('HTTPS URL')); ?><input id="assinafy-webhook-url" type="url" maxlength="255" placeholder="https://hooks.example.invalid/assinafy" required></label>
 				<label><?php p($l->t('Contact email')); ?><input id="assinafy-webhook-email" type="email" maxlength="255" placeholder="webhooks@example.invalid" required></label>
 			</div>
@@ -215,6 +215,12 @@ declare(strict_types=1);
 		<p><?php p($l->t('Your administrator must configure the OAuth client before you can connect.')); ?></p>
 	</section>
 
+	<dialog id="assinafy-history-dialog" aria-labelledby="assinafy-history-title">
+		<h2 id="assinafy-history-title"></h2>
+		<div id="assinafy-history" class="assinafy-table-wrap"></div>
+		<p><?php p($l->t('An open or read receipt does not prove that the recipient read or signed the document.')); ?></p>
+		<form method="dialog"><button type="submit"><?php p($l->t('Close')); ?></button></form>
+	</dialog>
 	<dialog id="assinafy-embed-dialog" class="assinafy-embed-dialog">
 		<header>
 			<h2><?php p($l->t('Embedded signing')); ?></h2>

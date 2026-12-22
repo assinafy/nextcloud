@@ -50,15 +50,19 @@ final class AssinafyClient
      */
     public function estimate(string $documentId, array $input, bool $ordered): array
     {
-        $estimate = $this->assignmentEstimate($documentId, $this->recipients($input, $ordered));
+        $estimate = $this->assignmentEstimate($documentId, $this->recipients($input, $ordered), $ordered);
         return ['estimate' => $estimate, 'quoteId' => Quote::fingerprint($estimate)];
     }
 
     private function requireReadyDocument(string $documentId): void
     {
         $document = $this->request('GET', '/documents/' . rawurlencode($documentId));
-        if (($document['status'] ?? null) !== 'metadata_ready' || !empty($document['assignment'])) {
-            throw new AssinafyException('The document is still processing or has already been sent.', 409, 'document_not_ready');
+        $status = $document['status'] ?? null;
+        if (empty($document['assignment']) && in_array($status, ['uploading', 'uploaded', 'metadata_processing'], true)) {
+            throw new AssinafyException('The document is still processing.', 409, 'document_not_ready');
+        }
+        if ($status !== 'metadata_ready' || !empty($document['assignment'])) {
+            throw new AssinafyException('Check Documents. This PDF cannot be sent again.', 409, 'document_unavailable');
         }
     }
 
@@ -66,15 +70,12 @@ final class AssinafyClient
      * @param list<Recipient> $recipients
      * @return array<array-key, mixed>
      */
-    private function assignmentEstimate(string $documentId, array $recipients): array
+    private function assignmentEstimate(string $documentId, array $recipients, bool $ordered): array
     {
         $this->requireReadyDocument($documentId);
         return $this->request('POST', '/documents/' . rawurlencode($documentId) . '/assignments/estimate-cost', json: [
             'method' => 'virtual',
-            'signers' => array_map(
-                static fn (Recipient $recipient): array => $recipient->terms(),
-                $recipients,
-            ),
+            'signers' => $this->signers($recipients, $ordered, resolveContacts: false),
         ]);
     }
 
@@ -100,7 +101,7 @@ final class AssinafyClient
         }
         $contractTerms = $contract === [] ? [] : ContractInput::initialTerms($contract, $this->timeFactory->getTime());
         $recipients = $this->recipients($input, $ordered);
-        $estimate = $this->assignmentEstimate($documentId, $recipients);
+        $estimate = $this->assignmentEstimate($documentId, $recipients, $ordered);
         $this->checkQuote($estimate, $quoteId);
 
         $assignment = $this->request('POST', '/documents/' . rawurlencode($documentId) . '/assignments', json: [
@@ -112,6 +113,9 @@ final class AssinafyClient
         ], timeout: 180);
 
         $this->id($assignment, 'assignment');
+        if (array_key_exists('document_id', $assignment) && $assignment['document_id'] !== $documentId) {
+            throw new AssinafyException('Assinafy did not confirm the assigned document.', 502, 'invalid_response');
+        }
         $result = ['assignment' => $assignment, 'contract' => null, 'contractError' => null];
         if ($contractTerms !== []) {
             try {
@@ -132,6 +136,23 @@ final class AssinafyClient
             $query['status'] = $status;
         }
         return $this->list($this->accountPath('/documents'), $query);
+    }
+
+    /** @return list<mixed> */
+    public function notificationHistory(string $documentId): array
+    {
+        $history = $this->list('/documents/' . rawurlencode($documentId) . '/notification-history');
+        foreach ($history as $recipient) {
+            $entries = $recipient['notification_history'] ?? null;
+            if (
+                !is_string($recipient['signer_id'] ?? null) || $recipient['signer_id'] === ''
+                || !is_array($entries) || !array_is_list($entries)
+                || array_filter($entries, static fn (mixed $entry): bool => !is_string($entry['status'] ?? null))
+            ) {
+                throw new AssinafyException('Assinafy returned an invalid notification history.', 502, 'invalid_response');
+            }
+        }
+        return $history;
     }
 
     /** @return list<mixed> */
@@ -179,21 +200,23 @@ final class AssinafyClient
     {
         $document = $this->request('GET', '/documents/' . rawurlencode($documentId));
         $assignment = $document['assignment'] ?? null;
-        if (!is_array($assignment)) {
-            throw new AssinafyException('The document has no signing request.', 409, 'embed_unavailable');
+        if (
+            ($document['status'] ?? null) !== 'pending_signature'
+            || ($document['is_closed'] ?? false) === true
+            || !is_array($assignment)
+            || !is_array($assignment['signers'] ?? null)
+            || !array_filter($assignment['signers'], static fn (mixed $signer): bool =>
+                is_array($signer) && ($signer['id'] ?? null) === $signerId && ($signer['completed'] ?? null) === false)
+        ) {
+            throw new AssinafyException('This document is not awaiting this signature.', 409, 'embed_unavailable');
         }
         $assignmentId = $this->id($assignment, 'assignment');
         $signingUrls = $assignment['signing_urls'] ?? [];
         if (!is_array($signingUrls)) {
             throw new AssinafyException('Assinafy returned an invalid assignment.', 502, 'invalid_response');
         }
-        $embedded = false;
-        foreach ($signingUrls as $signingUrl) {
-            if (is_array($signingUrl) && ($signingUrl['signer_id'] ?? null) === $signerId && ($signingUrl['embedded'] ?? false) === true) {
-                $embedded = true;
-                break;
-            }
-        }
+        $embedded = array_filter($signingUrls, static fn (mixed $link): bool =>
+            is_array($link) && ($link['signer_id'] ?? null) === $signerId && ($link['embedded'] ?? false) === true);
         if (!$embedded) {
             throw new AssinafyException('This recipient is not enabled for embedded signing.', 409, 'embed_unavailable');
         }
@@ -323,7 +346,7 @@ final class AssinafyClient
             throw new AssinafyException('Contract renewals require the current update timestamp.', 400, 'updated_at_required');
         }
         $body += ContractInput::sanitize(['updated_at' => $input['updated_at']]);
-        return $this->request('POST', $this->accountPath('/documents/' . rawurlencode($documentId) . '/contract/renew'), json: $body);
+        return $this->writeContract($documentId, $body, '/renew');
     }
 
     /**
@@ -344,7 +367,7 @@ final class AssinafyClient
             throw new AssinafyException('Contract terminations require the current update timestamp.', 400, 'updated_at_required');
         }
         $body += ContractInput::sanitize(['updated_at' => $input['updated_at']]);
-        return $this->request('POST', $this->accountPath('/documents/' . rawurlencode($documentId) . '/contract/terminate'), json: $body);
+        return $this->writeContract($documentId, $body, '/terminate');
     }
 
     /** @return list<mixed> */
@@ -356,7 +379,13 @@ final class AssinafyClient
     /** @return list<mixed> */
     public function webhookEndpoints(): array
     {
-        return $this->list($this->accountPath('/webhooks/endpoints'));
+        $endpoints = $this->list($this->accountPath('/webhooks/endpoints'));
+        foreach ($endpoints as $index => $endpoint) {
+            if (is_array($endpoint)) {
+                unset($endpoints[$index]['secret']);
+            }
+        }
+        return $endpoints;
     }
 
     /**
@@ -365,7 +394,9 @@ final class AssinafyClient
      */
     public function createWebhookEndpoint(array $input): array
     {
-        return $this->request('POST', $this->accountPath('/webhooks/endpoints'), json: WebhookInput::sanitize($input));
+        $endpoint = $this->request('POST', $this->accountPath('/webhooks/endpoints'), json: WebhookInput::sanitize($input));
+        $this->id($endpoint, 'webhook endpoint');
+        return $endpoint;
     }
 
     /**
@@ -374,7 +405,12 @@ final class AssinafyClient
      */
     public function updateWebhookEndpoint(string $endpointId, array $input): array
     {
-        return $this->request('PUT', $this->accountPath('/webhooks/endpoints/' . rawurlencode($endpointId)), json: WebhookInput::sanitize($input, true));
+        $path = $this->accountPath('/webhooks/endpoints/' . rawurlencode($endpointId));
+        $endpoint = $this->request('PUT', $path, json: WebhookInput::sanitize($input, true));
+        if (($endpoint['id'] ?? null) !== $endpointId) {
+            throw new AssinafyException('Assinafy did not confirm the webhook endpoint.', 502, 'invalid_response');
+        }
+        return $endpoint;
     }
 
     public function deleteWebhookEndpoint(string $endpointId): void
@@ -415,16 +451,38 @@ final class AssinafyClient
     /** @return array<array-key, mixed> */
     public function retryWebhookDelivery(string $deliveryId): array
     {
-        return $this->request('POST', $this->accountPath('/webhooks/' . rawurlencode($deliveryId) . '/retry'));
+        return $this->dispatchWebhook('/webhooks/' . rawurlencode($deliveryId) . '/retry');
+    }
+
+    /** @return array<array-key, mixed> */
+    public function testWebhookEndpoint(string $endpointId): array
+    {
+        $attempt = $this->dispatchWebhook('/webhooks/endpoints/' . rawurlencode($endpointId) . '/test');
+        if (($attempt['event'] ?? null) !== 'webhook_test' || ($attempt['endpoint_id'] ?? null) !== $endpointId) {
+            throw new AssinafyException('Assinafy did not confirm the test delivery.', 502, 'invalid_response');
+        }
+        return $attempt;
+    }
+
+    /** @return array<array-key, mixed> */
+    private function dispatchWebhook(string $path): array
+    {
+        $attempt = $this->request('POST', $this->accountPath($path));
+        $this->id($attempt, 'webhook delivery');
+        if (!is_bool($attempt['delivered'] ?? null)) {
+            throw new AssinafyException('Assinafy did not confirm the delivery result.', 502, 'invalid_response');
+        }
+        return $attempt;
     }
 
     /**
      * @param array<string, mixed> $terms
      * @return array<array-key, mixed>
      */
-    private function writeContract(string $documentId, array $terms): array
+    private function writeContract(string $documentId, array $terms, string $action = ''): array
     {
-        $contract = $this->request('PUT', $this->accountPath('/documents/' . rawurlencode($documentId) . '/contract'), json: $terms);
+        $path = $this->accountPath('/documents/' . rawurlencode($documentId) . '/contract' . $action);
+        $contract = $this->request($action === '' ? 'PUT' : 'POST', $path, json: $terms);
         if (($contract['document_id'] ?? null) !== $documentId) {
             throw new AssinafyException('Assinafy did not confirm the contract terms.', 502, 'invalid_response');
         }
@@ -531,10 +589,8 @@ final class AssinafyClient
                 $code = ($decoded['code'] ?? null) === 'CreditCeilingExceeded' ? 'quote_changed' : 'api_error';
                 throw new AssinafyException($message, $status >= 400 && $status < 600 ? $status : 502, $code);
             }
-            $data = is_array($decoded) && array_key_exists('status', $decoded) && array_key_exists('data', $decoded)
-                ? $decoded['data']
-                : $decoded;
-            if (!is_array($data)) {
+            $data = $decoded['data'] ?? null;
+            if (($decoded['status'] ?? null) !== $status || !is_array($data)) {
                 throw new AssinafyException('Assinafy returned an invalid response.', 502, 'invalid_response');
             }
             return $this->withoutSigningLinks($data);
@@ -545,9 +601,6 @@ final class AssinafyClient
     /** @return array<array-key, mixed>|list<mixed>|null */
     private function decode(string $body): ?array
     {
-        if ($body === '') {
-            return [];
-        }
         try {
             $decoded = json_decode($body, true, 64, JSON_THROW_ON_ERROR);
             return is_array($decoded) ? $decoded : null;
@@ -609,11 +662,11 @@ final class AssinafyClient
      * @param list<Recipient> $recipients
      * @return list<array<string, mixed>>
      */
-    private function signers(array $recipients, bool $ordered): array
+    private function signers(array $recipients, bool $ordered, bool $resolveContacts = true): array
     {
         $signers = [];
         foreach ($recipients as $index => $recipient) {
-            $signers[] = ['id' => $this->resolveSigner($recipient)]
+            $signers[] = ($resolveContacts ? ['id' => $this->resolveSigner($recipient)] : [])
                 + $recipient->terms($ordered ? $index + 1 : null)
                 + ($recipient->embedded ? ['embedded' => true] : []);
         }
@@ -622,27 +675,33 @@ final class AssinafyClient
 
     private function resolveSigner(Recipient $recipient): string
     {
-        $matches = $this->list($this->accountPath('/signers'), ['search' => $recipient->email, 'per-page' => 50, 'page' => 1]);
-        foreach ($matches as $match) {
-            if (!is_array($match) || strtolower(trim((string) ($match['email'] ?? ''))) !== $recipient->email) {
-                continue;
+        $path = $this->accountPath('/signers');
+        $page = 1;
+        $previous = [];
+        do {
+            $matches = $this->list($path, ['search' => $recipient->email, 'per-page' => 50, 'page' => $page++]);
+            if ($matches !== [] && $matches === $previous) {
+                throw new AssinafyException('Assinafy repeated a contact search page.', 502, 'invalid_response');
             }
-            if (trim((string) ($match['full_name'] ?? '')) !== $recipient->name) {
-                throw new AssinafyException('A saved Assinafy contact uses this email with a different name.', 409, 'contact_conflict');
+            $previous = $matches;
+            foreach ($matches as $match) {
+                if (!is_array($match) || strtolower(trim((string) ($match['email'] ?? ''))) !== $recipient->email) {
+                    continue;
+                }
+                if (trim((string) ($match['full_name'] ?? '')) !== $recipient->name) {
+                    throw new AssinafyException('A saved Assinafy contact uses this email with a different name.', 409, 'contact_conflict');
+                }
+                if ($recipient->phone !== null && $this->phone((string) ($match['whatsapp_phone_number'] ?? '')) !== $recipient->phone) {
+                    throw new AssinafyException('Update the saved Assinafy contact with the intended WhatsApp number first.', 409, 'contact_conflict');
+                }
+                if ($recipient->taxId !== null && TaxId::normalize((string) ($match['government_id'] ?? '')) !== $recipient->taxId) {
+                    throw new AssinafyException('Update the saved Assinafy contact with the intended CPF or CNPJ first.', 409, 'contact_conflict');
+                }
+                return $this->id($match, 'signer');
             }
-            if ($recipient->phone !== null && $this->phone((string) ($match['whatsapp_phone_number'] ?? '')) !== $recipient->phone) {
-                throw new AssinafyException('Update the saved Assinafy contact with the intended WhatsApp number first.', 409, 'contact_conflict');
-            }
-            if ($recipient->taxId !== null && TaxId::normalize((string) ($match['government_id'] ?? '')) !== $recipient->taxId) {
-                throw new AssinafyException('Update the saved Assinafy contact with the intended CPF or CNPJ first.', 409, 'contact_conflict');
-            }
-            return $this->id($match, 'signer');
-        }
+        } while (count($matches) === 50);
 
-        return $this->id(
-            $this->request('POST', $this->accountPath('/signers'), json: $recipient->contact()),
-            'signer',
-        );
+        return $this->id($this->request('POST', $path, json: $recipient->contact()), 'signer');
     }
 
     /** @param array<array-key, mixed> $data */

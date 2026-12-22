@@ -58,11 +58,16 @@ final class FileService
 
     public function pdf(int $fileId): File
     {
-        $nodes = $this->userFolder()->getById($fileId);
+        try {
+            $nodes = $this->userFolder()->getById($fileId);
+        } catch (NotFoundException) {
+            $nodes = [];
+        }
         if (count($nodes) !== 1 || !$nodes[0] instanceof File || !self::isPdf($nodes[0])) {
             throw new AssinafyException('PDF file not found.', 404, 'file_not_found');
         }
-        if ($nodes[0]->getSize() <= 0 || $nodes[0]->getSize() > self::MAX_BYTES) {
+        $size = $nodes[0]->getSize();
+        if ($size <= 0 || $size > self::MAX_BYTES) {
             throw new AssinafyException('The PDF must be between 1 byte and 25 MB.', 400, 'invalid_file_size');
         }
 

@@ -226,6 +226,26 @@ final class OAuthServiceTest extends TestCase
     }
 
     #[Test]
+    public function malformedWorkspaceIdentityCannotCreateASession(): void
+    {
+        $this->pendingAttempt();
+        $this->respondWith([
+            $this->response(200, ['access_token' => 'access', 'refresh_token' => 'refresh', 'expires_in' => 3600, 'token_type' => 'Bearer']),
+            $this->response(200, ['sub' => 'example']),
+            $this->response(200, ['status' => 200, 'data' => [['id' => ['unexpected']]]]),
+            $this->response(200, []),
+        ]);
+        try {
+            $this->oauth->complete('expected-state', 'authorization-code', OAuthService::ISSUER);
+            self::fail('Invalid workspace identity was accepted.');
+        } catch (AssinafyException $error) {
+            self::assertSame('invalid_response', $error->errorCode());
+            self::assertNull($this->oauth->session());
+            self::assertStringEndsWith('/oauth/revoke', $this->requests[3][1]);
+        }
+    }
+
+    #[Test]
     public function failedConnectionRevokesTheUnusedRefreshGrant(): void
     {
         $this->pendingAttempt();

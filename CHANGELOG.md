@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented in this file. The format follows Keep a Changelog and the project uses Semantic Versioning.
 
+## [0.6.0] - 2026-12-22
+
+### Added
+
+- The Documents tab shows notification history for each signer, including delivery times and failure reasons.
+- Webhooks can send a test delivery to one endpoint and show its result without changing a delivery hold.
+
+### Fixed
+
+- Contact lookup checks additional search pages for an exact email before creating a new signer.
+- Price estimates include signing order and embedded signing settings. Processing checks stop when a PDF can no longer be sent.
+- Send controls remain reachable on smaller screens. Embedded signing requires an open document that still awaits the selected signer.
+- Contract renewals, terminations and webhook changes check the returned resource before confirming success.
+- Webhook names are optional. Endpoint lists omit signing secrets.
+- OAuth rejects malformed workspace identities. Missing PDFs return a file-not-found response.
+- Signed packages built on macOS exclude AppleDouble metadata.
+
 ## [0.5.2] - 2026-12-12
 
 ### Fixed
@@ -105,6 +122,7 @@ First public release.
 - Responsive English interface and Brazilian Portuguese localization.
 - Administration settings, automated checks, release packaging, and operator documentation.
 
+[0.6.0]: https://github.com/assinafy/nextcloud/releases/tag/v0.6.0
 [0.5.2]: https://github.com/assinafy/nextcloud/releases/tag/v0.5.2
 [0.5.1]: https://github.com/assinafy/nextcloud/releases/tag/v0.5.1
 [0.5.0]: https://github.com/assinafy/nextcloud/releases/tag/v0.5.0

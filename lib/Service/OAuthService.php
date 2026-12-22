@@ -150,18 +150,24 @@ final class OAuthService
                 }
 
                 $account = $accounts->data[0];
-                $subject = trim((string) ($profile->data['sub'] ?? ''));
-                $accountId = trim((string) ($account['id'] ?? ''));
-                if ($subject === '' || $accountId === '') {
+                $subject = $profile->data['sub'] ?? null;
+                $accountId = $account['id'] ?? null;
+                if (
+                    !is_string($subject) || trim($subject) === ''
+                    || !is_string($accountId) || trim($accountId) === ''
+                    || !is_string($profile->data['name'] ?? '')
+                    || !is_string($profile->data['email'] ?? '')
+                    || !is_string($account['name'] ?? '')
+                ) {
                     throw new AssinafyException('Assinafy returned an invalid account identity.', 502, 'invalid_response');
                 }
 
                 $session = $token + [
-                    'subject' => $subject,
-                    'name' => trim((string) ($profile->data['name'] ?? '')),
-                    'email' => trim((string) ($profile->data['email'] ?? '')),
-                    'accountId' => $accountId,
-                    'accountName' => trim((string) ($account['name'] ?? '')),
+                    'subject' => trim($subject),
+                    'name' => trim($profile->data['name'] ?? ''),
+                    'email' => trim($profile->data['email'] ?? ''),
+                    'accountId' => trim($accountId),
+                    'accountName' => trim($account['name'] ?? ''),
                     'resource' => (string) $attempt['resource'],
                     'tokenEndpoint' => (string) $attempt['tokenEndpoint'],
                     'revocationEndpoint' => (string) $attempt['revocationEndpoint'],
@@ -328,7 +334,6 @@ final class OAuthService
         if (
             $result->status !== 200
             || !is_string($resource)
-            || parse_url($resource, PHP_URL_SCHEME) !== 'https'
             || self::origin($resource) !== self::API_ORIGIN
             || !is_array($authorizationServers)
             || !in_array(self::ISSUER, $authorizationServers, true)
@@ -343,7 +348,7 @@ final class OAuthService
     private function endpoint(array $data, string $key, string $origin): string
     {
         $value = $data[$key] ?? null;
-        if (!is_string($value) || self::origin($value) !== $origin || parse_url($value, PHP_URL_USER) !== null || parse_url($value, PHP_URL_PASS) !== null) {
+        if (!is_string($value) || self::origin($value) !== $origin) {
             throw new AssinafyException('Assinafy OAuth discovery returned an unexpected endpoint.', 502, 'oauth_discovery_failed');
         }
 
@@ -363,7 +368,8 @@ final class OAuthService
             !is_string($accessToken) || $accessToken === ''
             || !is_int($expiresIn)
             || $expiresIn <= 0
-            || strtolower((string) ($data['token_type'] ?? '')) !== 'bearer'
+            || !is_string($data['token_type'] ?? null)
+            || strtolower($data['token_type']) !== 'bearer'
             || !is_string($refreshToken) || $refreshToken === ''
         ) {
             throw new AssinafyException('Assinafy returned invalid OAuth tokens.', 502, 'invalid_response');
@@ -497,18 +503,10 @@ final class OAuthService
 
     public static function origin(string $url): string
     {
-        $scheme = parse_url($url, PHP_URL_SCHEME);
-        $host = parse_url($url, PHP_URL_HOST);
-        $port = parse_url($url, PHP_URL_PORT);
-        if (
-            !is_string($scheme)
-            || !is_string($host)
-            || $port === false
-            || parse_url($url, PHP_URL_USER) !== null
-            || parse_url($url, PHP_URL_PASS) !== null
-        ) {
+        $parts = parse_url($url);
+        if (!isset($parts['scheme'], $parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
             return '';
         }
-        return strtolower($scheme) . '://' . strtolower($host) . ($port === null ? '' : ':' . $port);
+        return strtolower($parts['scheme'] . '://' . $parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : '');
     }
 }

@@ -4,7 +4,7 @@ These routes are same-origin Nextcloud application routes under `/apps/assinafy`
 
 All routes require an authenticated Nextcloud session. Send the Nextcloud `requesttoken` CSRF header with every JSON request. GET and DELETE requests have no body. Path placeholders are URL-encoded resource IDs. Only the read-only HTML page and the OAuth callback are exempt from the CSRF check. JSON writes use `Content-Type: application/json`. OAuth access and refresh tokens are never returned.
 
-Successful Assinafy responses normally arrive as `{ "status": 200, "message": "", "data": ... }`. The extension removes that outer envelope and returns `data`. Lists are wrapped in `items`. Assignment and envelope signing links are stripped. The app preserves compatible resource fields unless a route specifies a narrower response. An upstream refusal normally maps to `api_error` with its HTTP status and message.
+The document, signer, envelope, contract and webhook routes expect successful Assinafy responses in the form `{ "status": 200, "message": "", "data": ... }`. The extension checks that the status matches the HTTP response, removes the outer envelope and returns `data`. An unreadable or incomplete response returns `502 invalid_response`. Lists are wrapped in `items`. Assignment and envelope signing links are stripped. The app preserves compatible resource fields unless a route specifies a narrower response. An upstream refusal normally maps to `api_error` with its HTTP status and message.
 
 Errors use:
 
@@ -239,7 +239,7 @@ Mappings sent to Assinafy:
 
 The local notification values map to the single-entry Assinafy arrays `["Email"]` and `["Whatsapp"]`. When omitted, `notification` defaults to `whatsapp` for WhatsApp verification and `email` for every other method. A WhatsApp notification requires `phone`, regardless of verification method. CPF values are normalized to digits; CNPJ values are normalized to uppercase digits and letters. The final two CNPJ check digits must be numeric.
 
-`embedded` defaults to `false`. It may be `true` only with `email` or `whatsapp` verification. The single-document assignment estimate omits it because that upstream request does not accept the field; assignment creation and both envelope requests send `"embedded": true` for an enabled recipient.
+`embedded` defaults to `false`. It may be `true` only with `email` or `whatsapp` verification. Both estimates and sends include `"embedded": true` for an enabled recipient. The estimate checks plan support before a user confirms the send.
 
 ### `POST /api/documents/{documentId}/estimate`
 
@@ -262,7 +262,9 @@ Request:
 }
 ```
 
-The server first reads `GET /v1/documents/{documentId}` and requires an unassigned `metadata_ready` document. The upstream request to `POST /v1/documents/{documentId}/assignments/estimate-cost` is:
+The server first reads `GET /v1/documents/{documentId}` and requires an unassigned `metadata_ready` document. During upload or processing, `409 document_not_ready` lets the browser poll up to 20 times at two-second intervals. An assigned or otherwise unavailable PDF returns `409 document_unavailable` and stops polling.
+
+For ordered requests, both price review and the final estimate include each recipient’s one-based `step`. The estimate omits contact IDs. The server checks recipient terms before resolving contacts for a single PDF. This parallel example sends the following body to `POST /v1/documents/{documentId}/assignments/estimate-cost`.
 
 ```json
 {
@@ -270,7 +272,8 @@ The server first reads `GET /v1/documents/{documentId}` and requires an unassign
   "signers": [
     {
       "verification_method": "Email",
-      "notification_methods": ["Email"]
+      "notification_methods": ["Email"],
+      "embedded": true
     }
   ]
 }
@@ -340,7 +343,7 @@ Immediately before creation, the extension repeats the estimate and checks `quot
 
 When `ordered` is false, all signers share an implicit signing step. Because Assinafy requires a `DigitalCertificate` signer to be alone in a step, a certificate signer may use parallel signing only when they are the sole recipient. With co-signers, `ordered` must be true.
 
-The app searches `GET /v1/accounts/{accountId}/signers?search=signer%40example.invalid&per-page=50&page=1`. A missing contact is created with `POST /v1/accounts/{accountId}/signers`. For the email recipient above, the body is `{"full_name":"Example Signer","email":"signer@example.invalid"}`. Only WhatsApp notifications add `whatsapp_phone_number` in E.164 format. Only biometric or certificate verification adds the normalized `government_id`. The app uses the returned signer `id`. Conflicts return `409 contact_conflict`.
+The app searches `GET /v1/accounts/{accountId}/signers?search=signer%40example.invalid&per-page=50&page=1`. The search also matches parts of a name or email, so the app checks successive pages for an exact email before creating a contact. Repeated pages stop the operation with `502 invalid_response`. A missing contact is created with `POST /v1/accounts/{accountId}/signers`. For the email recipient above, the body is `{"full_name":"Example Signer","email":"signer@example.invalid"}`. Only WhatsApp notifications add `whatsapp_phone_number` in E.164 format. Only biometric or certificate verification adds the normalized `government_id`. The app uses the returned signer `id`. Conflicts return `409 contact_conflict`.
 
 `ordered` defaults to false. The signing deadline is 1–365 days (default 30), and the optional message accepts up to 2,000 characters. Omit `contract` or send an empty array to skip tracking. Otherwise the app validates the terms before assignment and sends them without the wrapper to `PUT /v1/accounts/{accountId}/documents/{documentId}/contract` after assignment.
 
@@ -429,7 +432,7 @@ Response:
 }
 ```
 
-A missing assignment or envelope ID returns `502 invalid_response`. Check the workspace before sending again. When assignment creation succeeds and the separate contract write fails, `assignment` remains populated, `contract` is `null`, and `contractError` contains the CLM failure message.
+A missing assignment or envelope ID or a mismatched assignment document ID returns `502 invalid_response`. Check the workspace before sending again. When assignment creation succeeds and the separate contract write fails, `assignment` remains populated, `contract` is `null`, and `contractError` contains the CLM failure message.
 
 ### `GET /api/documents?search=agreement&status=pending_signature&page=1`
 
@@ -514,6 +517,34 @@ All filters are optional. The first page is page 1. Response for an embedded rec
 ```
 
 The proxy fixes `sort=-updated_at` and `per-page=50`.
+
+### `GET /api/documents/{documentId}/notification-history`
+
+The request has no body or query parameters. It reads `GET /v1/documents/{documentId}/notification-history` with `documents:read`. An unsent document returns `{"items":[]}`. Each assigned recipient has a list of attempts, newest first. Join `signer_id` to the document’s `assignment.signers[].id` for the name and notification channel.
+
+```json
+{
+  "items": [
+    {
+      "signer_id": "signer-resource-id",
+      "notification_history": [
+        {
+          "event": "signature_request",
+          "status": "delivered",
+          "error_code": null,
+          "error_message": null,
+          "sent_at": "2026-12-01T12:00:00Z",
+          "delivered_at": "2026-12-01T12:00:05Z",
+          "opened_at": null,
+          "failed_at": null
+        }
+      ]
+    }
+  ]
+}
+```
+
+The status can be `sent`, `delivered`, `opened` or `failed`. Unobserved times are null. A failed attempt may include an error code and a localized explanation. An email client can open a message automatically, and a recipient can turn off read receipts. Use document and signer state to confirm a signature.
 
 ## Envelopes
 
@@ -695,7 +726,7 @@ Request:
 {}
 ```
 
-The server reads the document, verifies that its assignment marks this signer as embedded, and calls `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/embed-sessions`. It accepts only a returned HTTPS URL on `https://app.assinafy.com.br`.
+The server reads the document and requires a pending, open document with an unfinished signer (`completed: false`) marked as embedded in the current signing step. It then calls `POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/embed-sessions`. It accepts only a returned HTTPS URL on `https://app.assinafy.com.br`.
 
 Response:
 
@@ -706,13 +737,13 @@ Response:
 }
 ```
 
-The bundled interface immediately loads `url` in an iframe. The token is single-use and must be opened within five minutes, so closing and reopening the signing view creates a new session. For an envelope, the session lists every document still waiting for that signer. The recipient still verifies with the code Assinafy sends through the selected notification channel. The local route returns `409 embed_unavailable` when the document has no assignment or the signer is not embedded. Assinafy may return `403 PlanRestricted`, `409 already_signed`, `409 document_not_ready`, `409 document_unavailable`, `409 embed_origins_missing`, or `429` after 30 sessions for one signer in an hour.
+The bundled interface immediately loads `url` in an iframe. The token is single-use and must be opened within five minutes, so closing and reopening the signing view creates a new session. For an envelope, the session lists every document still waiting for that signer. The recipient still verifies with the code Assinafy sends through the selected notification channel. The local route returns `409 embed_unavailable` when the document is no longer pending, the signer has finished, or the current assignment has no embedded entry for this signer. Assinafy may return `403 PlanRestricted`, `409 already_signed`, `409 document_not_ready`, `409 document_unavailable`, `409 embed_origins_missing`, or `429` after 30 sessions for one signer in an hour.
 
 ## Contract lifecycle
 
 Supported contract terms are `status`, `counterparty_name`, `counterparty_taxpayer_id`, `value`, `currency`, `start_date`, `end_date`, `auto_renew`, `renewal_term_months`, `notice_period_days`, `owner_id`, and `updated_at`. Empty editable values become `null`; `auto_renew` is always boolean. For creation, omit `updated_at`. An initially terminated contract needs an end date. An initially expired one needs a past end date in Brasília time. Edits can specify `draft` or `active`, subject to Assinafy lifecycle rules. An active contract cannot return to draft. Use termination to close a contract and renewal to reopen an expired one.
 
-Counterparty names accept up to 255 plain-text characters. Use a valid CPF or CNPJ and calendar dates from year 1000 in `YYYY-MM-DD` format with end on or after start. Values range from 0 to 9,999,999,999,999.99 with at most two decimal places. Currency is a three-letter code. Renewal terms are 1–600 months and notice is 0–3,650 days. Owner IDs identify active workspace members. The app preserves metadata and external references by omitting them from writes.
+Counterparty names accept up to 255 plain-text characters. Use a valid CPF or CNPJ and calendar dates from year 1000 in `YYYY-MM-DD` format with end on or after start. Values range from 0 to 9,999,999,999,999.99 with at most two decimal places. Currency is a three-letter code. Renewal terms are 1–600 months and notice is 0–3,650 days. Owner IDs identify active workspace members. The app preserves metadata and external references by omitting them from writes. Every write, including renewal and termination, must return the requested `document_id` or the extension reports `502 invalid_response`. Refresh before attempting another change.
 
 ### `GET /api/contracts`
 
@@ -976,7 +1007,7 @@ Response is a complete endpoint object plus a one-time secret when signing is en
 }
 ```
 
-The name is required and accepts 1–255 plain-text characters. Supply 1–100 event codes. The app maps `isActive` and `signingEnabled` to `is_active` and `signing_enabled`, both true by default. The URL must be public HTTPS, contain no embedded credentials, and be at most 255 bytes. The local check rejects private/reserved IP literals; Assinafy also resolves hostnames and rejects non-public destinations.
+The optional name accepts up to 255 plain-text characters. An empty name is omitted on create or edit. Supply 1–100 event codes. The app maps `isActive` and `signingEnabled` to `is_active` and `signing_enabled`, both true by default. The URL must be public HTTPS, contain no embedded credentials, and be at most 255 bytes. The local check rejects private/reserved IP literals; Assinafy also resolves hostnames and rejects non-public destinations.
 
 ### `PUT /api/webhooks/endpoints/{endpointId}`
 
@@ -1044,6 +1075,41 @@ Response:
 
 The old secret stops working immediately.
 
+### `POST /api/webhooks/endpoints/{endpointId}/test`
+
+Send an empty JSON object to request one `webhook_test` delivery to the selected endpoint. This calls `POST /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/test` without a body. It requires `webhooks:write` and allows ten tests per user per ten minutes.
+
+```json
+{}
+```
+
+The response describes the manual attempt. Check `delivered` even when the HTTP status is 200.
+
+```json
+{
+  "resource": "activity_dispatching_history",
+  "id": "test-dispatch-id",
+  "event": "webhook_test",
+  "activity_id": 457,
+  "endpoint_id": "65f1c2a9b3e4d5f60718293a4b5c6d7e",
+  "endpoint": "https://hooks.example.invalid/assinafy",
+  "payload": null,
+  "delivered": true,
+  "webhook_id": "test-delivery-id",
+  "attempt": 1,
+  "kind": "manual",
+  "will_retry": false,
+  "duration_ms": 84,
+  "http_status": 204,
+  "response_body": "",
+  "error": null,
+  "created_at": "2026-12-01T12:05:00Z",
+  "updated_at": "2026-12-01T12:05:00Z"
+}
+```
+
+A test works on paused or inactive endpoints and leaves the pause unchanged. It appears in delivery history. It cannot be selected as a subscription event. A missing dispatch ID or non-boolean `delivered` on a test or retry returns `502 invalid_response`. Tests also require the requested endpoint ID and the `webhook_test` event in the response.
+
 ### `GET /api/webhooks/deliveries`
 
 Accepted query parameters are `endpoint_id`, `event`, `delivered` (`true` or `false`), `from` and `to` Unix timestamps, `page`, and `per-page` (clamped to 1–50).
@@ -1085,7 +1151,7 @@ Request:
 {}
 ```
 
-The API attempts delivery immediately. Check `delivered` even after HTTP 200. A deleted endpoint has a null `endpoint_id` and no retry action. The response is the new dispatch entry:
+The API attempts delivery immediately, even on hold. A successful retry lifts the hold. Check `delivered` even after HTTP 200. A deleted endpoint has a null `endpoint_id` and no retry action. The response is the new dispatch entry:
 
 ```json
 {

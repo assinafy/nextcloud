@@ -14,7 +14,10 @@
 
 .assinafy-app {
 	box-sizing: border-box;
-	min-height: 100%;
+	width: 100%;
+	min-width: 0;
+	height: 100%;
+	overflow: auto;
 	padding: clamp(18px, 3vw, 40px);
 	color: var(--assinafy-text);
 	background: var(--assinafy-surface-alt);
@@ -22,7 +25,8 @@
 }
 
 /* Component display rules below must not override the hidden attribute set by app.js. */
-.assinafy-app [hidden] {
+.assinafy-app [hidden],
+.assinafy-app dialog:not([open]) {
 	display: none !important;
 }
 
@@ -103,6 +107,7 @@
 	right: 18px;
 	bottom: 18px;
 	max-width: min(420px, calc(100vw - 36px));
+	pointer-events: none;
 }
 
 .assinafy-tabs {
@@ -149,6 +154,7 @@
 }
 
 .assinafy-work-block {
+	min-width: 0;
 	margin: 0 0 28px;
 	padding: 22px;
 	border: 1px solid var(--assinafy-border);
@@ -227,6 +233,7 @@
 
 .assinafy-recipient {
 	position: relative;
+	min-width: 0;
 	margin: 0 0 16px;
 	padding: 18px;
 	border: 0;
@@ -457,6 +464,17 @@
 	border-radius: var(--assinafy-radius);
 }
 
+#assinafy-history-dialog {
+	width: min(96vw, 72rem);
+	max-height: 90vh;
+	padding: 1.5rem;
+	color: inherit;
+	background: var(--assinafy-surface);
+	border: 0;
+	border-radius: var(--assinafy-radius);
+}
+
+#assinafy-history-dialog::backdrop,
 .assinafy-embed-dialog::backdrop {
 	background: rgb(0 0 0 / 55%);
 }

@@ -96,7 +96,8 @@ if tar -tf "build/$app-$version.tar" | grep -qx "$app/appinfo/signature.json"; t
 	echo "The committed archive already contains appinfo/signature.json." >&2
 	exit 1
 fi
-tar -rf "build/$app-$version.tar" -C "$scratch" "$app/appinfo/signature.json"
+# Exclude both the unsigned AppleDouble file and macOS extended attributes.
+COPYFILE_DISABLE=1 tar --no-xattrs -rf "build/$app-$version.tar" -C "$scratch" "$app/appinfo/signature.json"
 gzip -f "build/$app-$version.tar"
 rm -f "build/$app-$version.tar"
 openssl dgst -sha512 -sign "$key" "$archive" | openssl base64 > "$archive.sig"

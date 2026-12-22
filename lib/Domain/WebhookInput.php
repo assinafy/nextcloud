@@ -48,15 +48,17 @@ final class WebhookInput
         }
         if (array_key_exists('name', $input)) {
             $name = trim((string) $input['name']);
-            if ($name === '' || mb_strlen($name) > 255 || str_contains($name, '<') || str_contains($name, '>')) {
+            if (mb_strlen($name) > 255 || str_contains($name, '<') || str_contains($name, '>')) {
                 throw new AssinafyException('Webhook names must contain 1 to 255 plain-text characters.');
             }
-            $output['name'] = $name;
+            if ($name !== '') {
+                $output['name'] = $name;
+            }
         }
         foreach (['is_active', 'signing_enabled'] as $key) {
             if (array_key_exists($key, $input)) {
                 $value = filter_var($input[$key], FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
-                if ($value === null) {
+                if ($value === null || $input[$key] === null || $input[$key] === '') {
                     throw new AssinafyException('Webhook flags must be true or false.');
                 }
                 $output[$key] = $value;
@@ -75,7 +77,7 @@ final class WebhookInput
             throw new AssinafyException('Enter a valid webhook URL of at most 255 bytes.');
         }
         $parts = parse_url($url);
-        $host = strtolower((string) ($parts['host'] ?? ''));
+        $host = rtrim(strtolower($parts['host'] ?? ''), '.');
         if (($parts['scheme'] ?? null) !== 'https' || $host === '' || isset($parts['user']) || isset($parts['pass'])) {
             throw new AssinafyException('Webhook URLs must use HTTPS without embedded credentials.');
         }
@@ -83,11 +85,8 @@ final class WebhookInput
             throw new AssinafyException('Webhook URLs must use a public host.');
         }
         $ip = str_starts_with($host, '[') && str_ends_with($host, ']') ? substr($host, 1, -1) : $host;
-        if (filter_var($ip, FILTER_VALIDATE_IP)) {
-            $public = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
-            if ($public === false) {
-                throw new AssinafyException('Webhook URLs must use a public host.');
-            }
+        if (filter_var($ip, FILTER_VALIDATE_IP) && !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE)) {
+            throw new AssinafyException('Webhook URLs must use a public host.');
         }
     }
 }

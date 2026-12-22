@@ -29,7 +29,14 @@ final class AssinafyClientTest extends TestCase
     #[Test]
     public function paidWritesRequireAResourceInTheResponse(): void
     {
-        foreach ([new ServiceTestResponse(200, ''), serviceTestApiResponse([]), serviceTestApiResponse(['id' => ''])] as $response) {
+        $responses = [
+            new ServiceTestResponse(200, ''),
+            new ServiceTestResponse(200, '{"status":400,"data":{"id":"wrong"}}'),
+            serviceTestApiResponse([]),
+            serviceTestApiResponse(['id' => '']),
+            serviceTestApiResponse(['id' => 'assignment', 'document_id' => 'other']),
+        ];
+        foreach ($responses as $response) {
             [$api, $http] = $this->client([
                 $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
                 serviceTestApiResponse(['id' => 'signer-test']), $response,
@@ -123,6 +130,8 @@ final class AssinafyClientTest extends TestCase
             $result = $api->send('doc', [$recipient], false, Quote::fingerprint(serviceTestEstimate()), '', 30, []);
             self::assertSame('assignment-test', $result['assignment']['id']);
             $body = json_decode($http->requests[4][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+            $estimate = json_decode($http->requests[1][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame($body['signers'][0], ['id' => 'signer-test'] + $estimate['signers'][0]);
             self::assertSame($upstream, $body['signers'][0]['verification_method']);
             self::assertSame([ucfirst($channel)], $body['signers'][0]['notification_methods']);
             self::assertSame(0, $body['max_total_credits']);
@@ -159,9 +168,28 @@ final class AssinafyClientTest extends TestCase
         ];
         $api->send('doc', $recipients, true, Quote::fingerprint($estimate), '', 30, []);
         $body = json_decode($http->requests[6][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+        $review = json_decode($http->requests[1][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame([1, 2], array_column($review['signers'], 'step'));
         self::assertSame([1, 2], array_column($body['signers'], 'step'));
         self::assertSame(0.45, $body['max_total_credits']);
         self::assertSame('12ABC34501DE35', json_decode($http->requests[5][2]['body'], true, flags: JSON_THROW_ON_ERROR)['government_id']);
+    }
+
+    #[Test]
+    public function exactEmailOnALaterSearchPageReusesTheContact(): void
+    {
+        $first = serviceTestApiResponse(array_fill(0, 50, ['email' => 'other@example.invalid']));
+        $exact = serviceTestApiResponse([['id' => 'saved', 'email' => 'signer@example.invalid', 'full_name' => 'Example Signer']]);
+        [$api, $http] = $this->client([$this->ready(), $first, $exact, serviceTestApiResponse(serviceTestEstimate())]);
+        $api->estimateEnvelope('Example', ['doc'], serviceTestRecipients(), 30);
+        self::assertStringEndsWith('page=2', $http->requests[2][1]);
+        self::assertSame(['GET', 'GET', 'GET', 'POST'], array_column($http->requests, 0));
+        $body = json_decode($http->requests[3][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('saved', $body['signers'][0]['id']);
+
+        [$api] = $this->client([$this->ready(), $first, $first]);
+        $this->expectExceptionMessage('Assinafy repeated a contact search page.');
+        $api->estimateEnvelope('Example', ['doc'], serviceTestRecipients(), 30);
     }
 
     #[Test]
@@ -210,7 +238,7 @@ final class AssinafyClientTest extends TestCase
     }
 
     #[Test]
-    public function embeddedRecipientReachesAssignmentsButNotEstimates(): void
+    public function embeddedRecipientReachesEstimatesAndAssignments(): void
     {
         [$api, $http] = $this->client([
             $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
@@ -221,7 +249,7 @@ final class AssinafyClientTest extends TestCase
 
         $estimate = json_decode($http->requests[1][2]['body'], true, flags: JSON_THROW_ON_ERROR);
         $assignment = json_decode($http->requests[4][2]['body'], true, flags: JSON_THROW_ON_ERROR);
-        self::assertArrayNotHasKey('embedded', $estimate['signers'][0]);
+        self::assertTrue($estimate['signers'][0]['embedded']);
         self::assertTrue($assignment['signers'][0]['embedded']);
     }
 
@@ -230,8 +258,10 @@ final class AssinafyClientTest extends TestCase
     {
         [$api, $http] = $this->client([
             serviceTestApiResponse([
+                'status' => 'pending_signature',
                 'assignment' => [
                     'id' => 'assignment-test',
+                    'signers' => [['id' => 'signer-test', 'completed' => false]],
                     'signing_urls' => [['signer_id' => 'signer-test', 'url' => null, 'embedded' => true]],
                 ],
             ]),
@@ -255,8 +285,10 @@ final class AssinafyClientTest extends TestCase
 
         [$api] = $this->client([
             serviceTestApiResponse([
+                'status' => 'pending_signature',
                 'assignment' => [
                     'id' => 'assignment-test',
+                    'signers' => [['id' => 'signer-test', 'completed' => false]],
                     'signing_urls' => [['signer_id' => 'signer-test', 'embedded' => true]],
                 ],
             ]),
@@ -264,6 +296,67 @@ final class AssinafyClientTest extends TestCase
         ]);
         $this->expectException(AssinafyException::class);
         $api->createEmbedSession('document-test', 'signer-test');
+    }
+
+    #[Test]
+    public function onlyProcessingDocumentsAskTheBrowserToPoll(): void
+    {
+        foreach (['uploaded', 'metadata_processing', 'failed', 'pending_signature', 'certificated'] as $status) {
+            [$api, $http] = $this->client([serviceTestApiResponse(['status' => $status])]);
+            try {
+                $api->estimateEnvelope('Agreement', ['doc'], serviceTestRecipients(), 30);
+                self::fail('An unavailable PDF reached contact resolution.');
+            } catch (AssinafyException $error) {
+                $processing = in_array($status, ['uploaded', 'metadata_processing'], true);
+                self::assertSame($processing ? 'document_not_ready' : 'document_unavailable', $error->errorCode());
+                self::assertCount(1, $http->requests);
+            }
+        }
+    }
+
+    #[Test]
+    public function embedRequiresAPendingDocumentAndAnUnfinishedSigner(): void
+    {
+        foreach ([['certificated', false, false], ['pending_signature', true, false], ['pending_signature', false, true]] as [$status, $closed, $completed]) {
+            [$api, $http] = $this->client([serviceTestApiResponse([
+                'status' => $status,
+                'is_closed' => $closed,
+                'assignment' => [
+                    'id' => 'assignment',
+                    'signers' => [['id' => 'recipient', 'completed' => $completed]],
+                    'signing_urls' => [['signer_id' => 'recipient', 'embedded' => true]],
+                ],
+            ])]);
+            try {
+                $api->createEmbedSession('doc', 'recipient');
+                self::fail('An unavailable signer reached session creation.');
+            } catch (AssinafyException $error) {
+                self::assertSame('embed_unavailable', $error->errorCode());
+                self::assertCount(1, $http->requests);
+            }
+        }
+    }
+
+    #[Test]
+    public function notificationHistoryKeepsDeliveryAndOpenTimesPerSigner(): void
+    {
+        $history = [['signer_id' => 'recipient', 'notification_history' => [[
+            'event' => 'signature_request', 'status' => 'delivered',
+            'delivered_at' => '2026-12-01T12:00:01Z', 'opened_at' => null,
+        ]]]];
+        [$api, $http] = $this->client([serviceTestApiResponse($history), serviceTestApiResponse([])]);
+        self::assertSame($history, $api->notificationHistory('doc'));
+        self::assertSame([], $api->notificationHistory('unsent'));
+        self::assertSame('GET', $http->requests[0][0]);
+        self::assertSame(OAuthService::API_BASE . '/documents/doc/notification-history', $http->requests[0][1]);
+    }
+
+    #[Test]
+    public function malformedHistoryDoesNotReachTheNotificationDialog(): void
+    {
+        [$api] = $this->client([serviceTestApiResponse([['signer_id' => 'recipient', 'notification_history' => [null]]])]);
+        $this->expectException(AssinafyException::class);
+        $api->notificationHistory('doc');
     }
 
     #[Test]
@@ -375,22 +468,50 @@ final class AssinafyClientTest extends TestCase
     public function webhookLifecycleUsesTheDocumentedMethodsAndTransientSecret(): void
     {
         [$api, $http] = $this->client([
-            serviceTestApiResponse([['id' => 'document_ready']]), serviceTestApiResponse([]),
+            serviceTestApiResponse([['id' => 'document_ready']]), serviceTestApiResponse([['id' => 'endpoint', 'secret' => 'unexpected']]),
             serviceTestApiResponse(['id' => 'endpoint', 'secret' => 'whsec_synthetic']), serviceTestApiResponse(['id' => 'endpoint']),
             serviceTestApiResponse(['secret' => 'whsec_synthetic_rotated']), serviceTestApiResponse([]),
-            serviceTestApiResponse(['id' => 'retry']), serviceTestApiResponse([]),
+            serviceTestApiResponse(['id' => 'retry', 'delivered' => true]),
+            serviceTestApiResponse(['id' => 'test', 'event' => 'webhook_test', 'endpoint_id' => 'endpoint', 'delivered' => false]),
+            serviceTestApiResponse([]),
         ]);
         self::assertSame('document_ready', $api->webhookEventTypes()[0]['id']);
-        self::assertSame([], $api->webhookEndpoints());
+        self::assertSame([['id' => 'endpoint']], $api->webhookEndpoints());
         self::assertSame('whsec_synthetic', $api->createWebhookEndpoint(['name' => 'Example', 'url' => 'https://hooks.example.invalid/assinafy', 'email' => 'hooks@example.invalid', 'events' => ['document_ready']])['secret']);
         $api->updateWebhookEndpoint('endpoint', ['is_active' => false]);
         self::assertSame('whsec_synthetic_rotated', $api->rotateWebhookSecret('endpoint'));
         $api->webhookDeliveries(['per-page' => 100, 'delivered' => 'false']);
         self::assertSame('retry', $api->retryWebhookDelivery('delivery')['id']);
+        self::assertFalse($api->testWebhookEndpoint('endpoint')['delivered']);
         $api->deleteWebhookEndpoint('endpoint');
-        self::assertSame(['GET', 'GET', 'POST', 'PUT', 'POST', 'GET', 'POST', 'DELETE'], array_column($http->requests, 0));
+        self::assertSame(['GET', 'GET', 'POST', 'PUT', 'POST', 'GET', 'POST', 'POST', 'DELETE'], array_column($http->requests, 0));
         self::assertStringContainsString('per-page=50', $http->requests[5][1]);
         self::assertStringEndsWith('/webhooks/delivery/retry', $http->requests[6][1]);
+        self::assertSame(OAuthService::API_BASE . '/accounts/account-test/webhooks/endpoints/endpoint/test', $http->requests[7][1]);
+        self::assertArrayNotHasKey('body', $http->requests[7][2]);
+    }
+
+    #[Test]
+    public function writesRejectMissingOrMismatchedConfirmations(): void
+    {
+        $input = ['updated_at' => '2026-12-01T12:00:01Z', 'term' => 2];
+        $operations = [
+            fn ($api) => $api->renewContract('doc', $input),
+            fn ($api) => $api->terminateContract('doc', $input),
+            fn ($api) => $api->updateWebhookEndpoint('endpoint', ['is_active' => false]),
+            fn ($api) => $api->testWebhookEndpoint('endpoint'),
+            fn ($api) => $api->retryWebhookDelivery('delivery'),
+        ];
+        foreach ($operations as $operation) {
+            [$api, $http] = $this->client([serviceTestApiResponse(['id' => 'other', 'document_id' => 'other'])]);
+            try {
+                $operation($api);
+                self::fail('An unconfirmed operation was accepted.');
+            } catch (AssinafyException $error) {
+                self::assertSame('invalid_response', $error->errorCode());
+                self::assertCount(1, $http->requests);
+            }
+        }
     }
 
     #[Test]

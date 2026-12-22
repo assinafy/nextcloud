@@ -500,7 +500,7 @@ function runServiceChecks(callable $check, callable $rejects): void
     $quote = $api->estimate('document-test', $recipients, true);
     $check(is_string($quote['quoteId']) && strlen($quote['quoteId']) === 64, 'Estimate did not return a quote fingerprint.');
     $estimateBody = json_decode($client->requests[1][2]['body'], true, 512, JSON_THROW_ON_ERROR);
-    $check(!array_key_exists('step', $estimateBody['signers'][0]), 'Estimate payload contains an unsupported signing step.');
+    $check(array_column($estimateBody['signers'], 'step') === [1, 2], 'Certificate estimate omitted the signing order.');
     $check($estimateBody['signers'][1]['verification_method'] === 'DigitalCertificate', 'Certificate estimate mapping is incorrect.');
 
     $client = new ServiceTestClient([]);
@@ -592,8 +592,10 @@ function runServiceChecks(callable $check, callable $rejects): void
 
     $client = new ServiceTestClient([
         serviceTestApiResponse([
+            'status' => 'pending_signature',
             'assignment' => [
                 'id' => 'assignment-test',
+                'signers' => [['id' => 'signer-test', 'completed' => false]],
                 'signing_urls' => [['signer_id' => 'signer-test', 'url' => null, 'embedded' => true]],
             ],
         ]),
