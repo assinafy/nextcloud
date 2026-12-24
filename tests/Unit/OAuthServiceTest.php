@@ -25,6 +25,7 @@ use OCP\IUserSession;
 use OCP\Lock\ILockingProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 
 final class OAuthServiceTest extends TestCase
@@ -88,7 +89,9 @@ final class OAuthServiceTest extends TestCase
         $userSession->method('getUser')->willReturn($user);
 
         $locking = $this->createStub(ILockingProvider::class);
-        $locking->method('acquireLock')->willReturnCallback(function (): void {
+        $locking->method('acquireLock')->willReturnCallback(function (string $path): void {
+            // Nextcloud's file_locks.key column holds 64 characters.
+            self::assertLessThanOrEqual(64, strlen($path));
             $this->events[] = 'lock';
         });
         $locking->method('releaseLock')->willReturnCallback(function (): void {
@@ -202,7 +205,7 @@ final class OAuthServiceTest extends TestCase
     public function connectionRefreshAndDisconnectUseTheLatestGrant(): void
     {
         $this->pendingAttempt();
-        $tokens = ['token_type' => 'Bearer', 'expires_in' => 3600, 'scope' => 'documents:read account:read'];
+        $tokens = ['token_type' => 'Bearer', 'expires_in' => 3600, 'scope' => 'openid documents:read account:read'];
         $this->respondWith([
             $this->response(200, ['access_token' => 'initial', 'refresh_token' => 'first'] + $tokens),
             $this->response(200, ['sub' => 'example', 'name' => 'Example User', 'email' => 'user@example.invalid']),
@@ -212,7 +215,7 @@ final class OAuthServiceTest extends TestCase
         ]);
         $session = $this->oauth->complete('expected-state', 'authorization-code', OAuthService::ISSUER);
         self::assertSame('account', $session['accountId']);
-        self::assertSame(['documents:read', 'account:read'], $session['scopes']);
+        self::assertSame(['openid', 'documents:read', 'account:read'], $session['scopes']);
         self::assertArrayNotHasKey($this->key('oauth_attempt'), $this->userValues);
         self::assertSame('initial', $this->oauth->accessToken());
         $this->oauth->refresh(true, 'initial');
@@ -356,11 +359,36 @@ final class OAuthServiceTest extends TestCase
         $user = $this->createStub(IUser::class);
         $user->method('getUID')->willReturn('nextcloud-user');
 
-        (new UserDeletedListener($this->oauth))->handle(new BeforeUserDeletedEvent($user));
+        (new UserDeletedListener($this->oauth, $this->createStub(LoggerInterface::class)))->handle(new BeforeUserDeletedEvent($user));
 
         self::assertArrayNotHasKey($this->key('oauth_session'), $this->userValues);
         parse_str((string) $this->requests[0][2]['body'], $revocation);
         self::assertSame('refresh', $revocation['token']);
+        self::assertSame('public-client', $revocation['client_id']);
+    }
+
+    #[Test]
+    public function aGrantKeepsTheClientItWasIssuedTo(): void
+    {
+        $this->put('oauth_session', ['clientId' => 'earlier-client'] + $this->session());
+        $this->respondWith([$this->response(200, [])]);
+
+        $this->oauth->disconnect();
+
+        parse_str((string) $this->requests[0][2]['body'], $revocation);
+        self::assertSame('earlier-client', $revocation['client_id']);
+    }
+
+    #[Test]
+    public function aFailedDisconnectDoesNotBlockUserDeletion(): void
+    {
+        $this->failReload = true;
+        $user = $this->createStub(IUser::class);
+        $user->method('getUID')->willReturn('nextcloud-user');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
+
+        (new UserDeletedListener($this->oauth, $logger))->handle(new BeforeUserDeletedEvent($user));
     }
 
     /** @param list<IResponse> $responses */

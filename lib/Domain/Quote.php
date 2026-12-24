@@ -54,12 +54,12 @@ final class Quote
         return hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
     }
 
-    private static function number(mixed $value): int | float
+    private static function number(mixed $value): float
     {
         if (!is_int($value) && !is_float($value) || !is_finite((float) $value) || $value < 0) {
             throw new AssinafyException('Assinafy returned an invalid cost estimate.', 502, 'invalid_response');
         }
 
-        return $value;
+        return (float) $value;
     }
 }

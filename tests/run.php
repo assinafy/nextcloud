@@ -161,23 +161,23 @@ $rejects(static fn () => ContractInput::sanitize(['updated_at' => 'tomorrow']), 
 $webhook = WebhookInput::sanitize([
     'url' => 'https://hooks.example.invalid/assinafy',
     'email' => 'webhooks@example.invalid',
-    'events' => ['document_signed'],
+    'events' => ['signer_signed_document'],
 ]);
-$check($webhook['events'] === ['document_signed'], 'Webhook event was not preserved.');
+$check($webhook['events'] === ['signer_signed_document'], 'Webhook event was not preserved.');
 $rejects(
-    static fn () => WebhookInput::sanitize(['url' => 'https://user@example.invalid/hook', 'email' => 'webhooks@example.invalid', 'events' => ['document_signed']]),
+    static fn () => WebhookInput::sanitize(['url' => 'https://user@example.invalid/hook', 'email' => 'webhooks@example.invalid', 'events' => ['signer_signed_document']]),
     'Credentialed webhook URL accepted.',
 );
 $rejects(
-    static fn () => WebhookInput::sanitize(['url' => 'https://10.0.0.1/hook', 'email' => 'webhooks@example.invalid', 'events' => ['document_signed']]),
+    static fn () => WebhookInput::sanitize(['url' => 'https://10.0.0.1/hook', 'email' => 'webhooks@example.invalid', 'events' => ['signer_signed_document']]),
     'Private webhook URL accepted.',
 );
 $rejects(
-    static fn () => WebhookInput::sanitize(['url' => 'https://[::1]/hook', 'email' => 'webhooks@example.invalid', 'events' => ['document_signed']]),
+    static fn () => WebhookInput::sanitize(['url' => 'https://[::1]/hook', 'email' => 'webhooks@example.invalid', 'events' => ['signer_signed_document']]),
     'IPv6 loopback webhook URL accepted.',
 );
 $rejects(
-    static fn () => WebhookInput::sanitize(['url' => 'https://[fd00::1]/hook', 'email' => 'webhooks@example.invalid', 'events' => ['document_signed']]),
+    static fn () => WebhookInput::sanitize(['url' => 'https://[fd00::1]/hook', 'email' => 'webhooks@example.invalid', 'events' => ['signer_signed_document']]),
     'IPv6 private webhook URL accepted.',
 );
 

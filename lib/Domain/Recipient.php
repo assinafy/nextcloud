@@ -104,7 +104,7 @@ final class Recipient
         if (!$ordered && count($recipients) > 1) {
             foreach ($recipients as $recipient) {
                 if ($recipient->method === 'certificate') {
-                    throw new AssinafyException('Use ordered signing when a digital-certificate signer has co-signers.');
+                    throw new AssinafyException('Use ordered signing when a digital-certificate signer has co-signers. Envelopes cannot use ordered signing.');
                 }
             }
         }

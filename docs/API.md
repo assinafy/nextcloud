@@ -4,7 +4,7 @@ These routes are same-origin Nextcloud application routes under `/apps/assinafy`
 
 All routes require an authenticated Nextcloud session. Send the Nextcloud `requesttoken` CSRF header with every JSON request. GET and DELETE requests have no body. Path placeholders are URL-encoded resource IDs. Only the read-only HTML page and the OAuth callback are exempt from the CSRF check. JSON writes use `Content-Type: application/json`. OAuth access and refresh tokens are never returned.
 
-The document, signer, envelope, contract and webhook routes expect successful Assinafy responses in the form `{ "status": 200, "message": "", "data": ... }`. The extension checks that the status matches the HTTP response, removes the outer envelope and returns `data`. An unreadable or incomplete response returns `502 invalid_response`. Lists are wrapped in `items`. Assignment and envelope signing links are stripped. The app preserves compatible resource fields unless a route specifies a narrower response. An upstream refusal normally maps to `api_error` with its HTTP status and message.
+The document, signer, envelope, contract and webhook routes expect successful Assinafy responses in the form `{ "status": 200, "message": "", "data": ... }`. The extension checks that the status matches the HTTP response, removes the outer envelope and returns `data`. An unreadable or incomplete response returns `502 invalid_response`. Lists are wrapped in `items`. Assignment and envelope signing links are stripped. The app preserves compatible resource fields unless a route specifies a narrower response. An upstream refusal normally maps to `api_error` with its HTTP status and message. Every Assinafy request sends the user's Nextcloud language as `Accept-Language`, so upstream messages arrive in that language. Local messages are returned in English and translated by the interface.
 
 Errors use:
 
@@ -49,9 +49,9 @@ Query parameters from Assinafy:
 state=<opaque>&code=<authorization-code>&iss=https%3A%2F%2Fauth.assinafy.com.br
 ```
 
-On success, redirects to `/apps/assinafy/`. On refusal or validation failure, redirects with an `error` code: `access_denied`, `incomplete_response`, `invalid_oauth_response`, `oauth_exchange_failed`, `workspace_required`, `oauth_busy`, `transport_error`, or `connection_failed`. The page shows the fixed message for a known code and ignores any other value. The app checks state, age and issuer, then submits the stored redirect URI, resource and verifier during exchange. Exactly one workspace must be returned by `GET /v1/accounts`. If token exchange succeeds but account validation or local session storage fails, the unused refresh grant is revoked.
+On success, redirects to `/apps/assinafy/`. On refusal or validation failure, redirects with an `error` code: `access_denied`, `incomplete_response`, `invalid_oauth_response`, `oauth_exchange_failed`, `workspace_required`, `oauth_busy`, `transport_error`, or `connection_failed`. The page shows the fixed message for a known code and ignores any other value. The app checks state, age and issuer, then submits the stored redirect URI, resource and verifier during exchange. The client ID that started the connection is stored with the grant and used for its exchange, refresh and revocation, even if an administrator changes the configured ID later. Exactly one workspace must be returned by `GET /v1/accounts`. If token exchange succeeds but account validation or local session storage fails, the unused refresh grant is revoked.
 
-An authorization refusal can supply `error=access_denied` instead of a code. The browser receives a redirect without any OAuth parameters other than the local error code.
+An authorization refusal can supply `error=access_denied` instead of a code. Any other authorization error becomes `connection_failed`. The browser receives a redirect without any OAuth parameters other than the local error code.
 
 Server-side exchanges use form encoding. The following table lists field names only. These values never form part of a local JSON response.
 
@@ -156,7 +156,7 @@ Request:
 }
 ```
 
-The file ID must resolve to one PDF in the current user's tree and its size must be 1 byte–25 MB. The server uploads it as multipart field `file` to `POST /v1/accounts/{accountId}/documents` without a team restriction. A different title triggers `PATCH /v1/documents/{documentId}` with `{"name":"Service agreement.pdf"}`. Titles accept 1–250 characters. The API accepts up to 2,000 pages.
+The file ID must resolve to a PDF in the current user's tree and its size must be 1 byte–25 MB. A PDF available only through a share that forbids downloads returns `403 download_forbidden`. The server uploads it as multipart field `file` to `POST /v1/accounts/{accountId}/documents` without a team restriction. The title becomes the filename, here `Service agreement.pdf`. Slashes, backslashes, double quotes and control characters become `-`, and Assinafy may simplify other characters in the returned `name`. Titles accept 1–250 characters. The API accepts up to 2,000 pages.
 
 Response is the Assinafy document object with signing-link fields omitted:
 
@@ -264,7 +264,7 @@ Request:
 
 The server first reads `GET /v1/documents/{documentId}` and requires an unassigned `metadata_ready` document. During upload or processing, `409 document_not_ready` lets the browser poll up to 20 times at two-second intervals. An assigned or otherwise unavailable PDF returns `409 document_unavailable` and stops polling.
 
-For ordered requests, both price review and the final estimate include each recipient’s one-based `step`. The estimate omits contact IDs. The server checks recipient terms before resolving contacts for a single PDF. This parallel example sends the following body to `POST /v1/documents/{documentId}/assignments/estimate-cost`.
+For ordered requests, both price review and the final estimate include each recipient’s one-based `step`. Price review omits contact IDs and creates no contacts for a single PDF. The final estimate adds each contact `id`. This parallel example sends the following body to `POST /v1/documents/{documentId}/assignments/estimate-cost`.
 
 ```json
 {
@@ -339,11 +339,11 @@ Request:
 }
 ```
 
-Immediately before creation, the extension repeats the estimate and checks `quoteId` plus `has_sufficient_resources`. It sends the accepted `total_credits` as `max_total_credits`, so Assinafy atomically refuses a higher charge. `CreditCeilingExceeded` becomes local `409 quote_changed`. Contacts are found by exact normalized email or created under `/accounts/{accountId}/signers`. Existing contacts must match the requested name and any supplied phone/CPF/CNPJ.
+The send checks that the PDF is ready, resolves the contacts, then repeats the estimate immediately before creation and checks `quoteId` plus `has_sufficient_resources`. It sends the accepted `total_credits` as `max_total_credits`, so Assinafy atomically refuses a higher charge. `CreditCeilingExceeded` becomes local `409 quote_changed`. Contacts are found by exact normalized email or created under `/accounts/{accountId}/signers`. Existing and newly created contacts must match the requested name and any supplied phone/CPF/CNPJ. If contract terms are supplied for a document that already has them, the send stops with `409 contract_exists` before any contact or charge.
 
 When `ordered` is false, all signers share an implicit signing step. Because Assinafy requires a `DigitalCertificate` signer to be alone in a step, a certificate signer may use parallel signing only when they are the sole recipient. With co-signers, `ordered` must be true.
 
-The app searches `GET /v1/accounts/{accountId}/signers?search=signer%40example.invalid&per-page=50&page=1`. The search also matches parts of a name or email, so the app checks successive pages for an exact email before creating a contact. Repeated pages stop the operation with `502 invalid_response`. A missing contact is created with `POST /v1/accounts/{accountId}/signers`. For the email recipient above, the body is `{"full_name":"Example Signer","email":"signer@example.invalid"}`. Only WhatsApp notifications add `whatsapp_phone_number` in E.164 format. Only biometric or certificate verification adds the normalized `government_id`. The app uses the returned signer `id`. Conflicts return `409 contact_conflict`.
+The app searches `GET /v1/accounts/{accountId}/signers?search=signer%40example.invalid&per-page=50&page=1`. The search also matches parts of a name or email, so the app checks successive pages for an exact email before creating a contact. A repeated page means the results have ended. A missing contact is created with `POST /v1/accounts/{accountId}/signers`. For the email recipient above, the body is `{"full_name":"Example Signer","email":"signer@example.invalid"}`. Only WhatsApp notifications add `whatsapp_phone_number` in E.164 format. Only biometric or certificate verification adds the normalized `government_id`. The app uses the returned signer `id`. Conflicts return `409 contact_conflict`.
 
 `ordered` defaults to false. The signing deadline is 1–365 days (default 30), and the optional message accepts up to 2,000 characters. Omit `contract` or send an empty array to skip tracking. Otherwise the app validates the terms before assignment and sends them without the wrapper to `PUT /v1/accounts/{accountId}/documents/{documentId}/contract` after assignment.
 
@@ -432,7 +432,7 @@ Response:
 }
 ```
 
-A missing assignment or envelope ID or a mismatched assignment document ID returns `502 invalid_response`. Check the workspace before sending again. When assignment creation succeeds and the separate contract write fails, `assignment` remains populated, `contract` is `null`, and `contractError` contains the CLM failure message.
+A missing assignment or envelope ID or a mismatched assignment document ID returns `502 invalid_response`. Check the workspace before sending again. When assignment creation succeeds and the separate contract write fails, `assignment` remains populated, `contract` is `null`, and `contractError` contains a nonempty failure message.
 
 ### `GET /api/documents?search=agreement&status=pending_signature&page=1`
 
@@ -1151,7 +1151,7 @@ Request:
 {}
 ```
 
-The API attempts delivery immediately, even on hold. A successful retry lifts the hold. Check `delivered` even after HTTP 200. A deleted endpoint has a null `endpoint_id` and no retry action. The response is the new dispatch entry:
+The API attempts delivery immediately, even on hold. A successful retry lifts the hold. Check `delivered` even after HTTP 200. A deleted endpoint has a null `endpoint_id`. Assinafy returns `400` for a test delivery, an inactive endpoint or an event the endpoint no longer receives, so the interface offers no retry in those cases. The response is the new dispatch entry:
 
 ```json
 {

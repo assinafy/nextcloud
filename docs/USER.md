@@ -51,7 +51,7 @@ Open **Contracts** to search by document name or status.
 - **Renew** requires the current term number and loaded version timestamp. Assinafy advances the end date using the stored renewal term and refuses a duplicate or concurrent renewal.
 - **Terminate** requires the loaded version timestamp, changes the status to terminated, and may record a reason of up to 500 characters.
 
-The app disables renewal for terminated contracts and when the current term is unavailable. Refresh the list to retrieve missing timestamps or terms.
+The app disables renewal for terminated contracts and when the end date or current term is unavailable. It disables termination for terminated contracts. Refresh the list to retrieve missing timestamps or terms.
 
 The tracked fields are counterparty name and CPF/CNPJ, value and ISO currency, start and end dates, automatic renewal, renewal term, notice period, and current term/state returned by Assinafy.
 
@@ -65,7 +65,7 @@ Open **Webhooks** to manage outbound event delivery.
 4. Copy and store the returned secret before leaving **Webhooks**. Leaving this tab clears the displayed secret.
 5. Select **Send test** to send one test event to that receiver. Check the result in **Recent deliveries**. The test works on a paused endpoint and leaves it paused.
 
-Pausing stops new deliveries. Resuming also releases an endpoint that Assinafy held after repeated failures. Rotating a secret disables the old secret immediately. A held endpoint appears as **Paused**. Editing its name or events leaves the hold in place. Changing its URL while active or selecting **Resume** releases it. A manual retry sends the event immediately and reports whether the new attempt succeeded. A successful retry lifts a delivery hold. A deleted endpoint cannot be retried.
+Pausing stops new deliveries. Resuming also releases an endpoint that Assinafy held after repeated failures. Rotating a secret disables the old secret immediately. A held endpoint appears as **Paused**. Editing its name or events leaves the hold in place. Changing its URL while active or selecting **Resume** releases it. A manual retry sends the event immediately and reports whether the new attempt succeeded. A successful retry lifts a delivery hold. Retry is unavailable for test deliveries, inactive or deleted endpoints, and events the endpoint no longer receives. Use **Send test** to repeat a test.
 
 ## Disconnect
 

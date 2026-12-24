@@ -43,6 +43,12 @@ if (!interface_exists(IUser::class)) {
     }
 }
 
+if (!interface_exists(IL10N::class)) {
+    interface IL10N
+    {
+        public function getLanguageCode(): string;
+    }
+}
 if (!interface_exists(IUserSession::class)) {
     interface IUserSession
     {
@@ -86,6 +92,8 @@ if (!interface_exists(Node::class)) {
         public function getName(): string;
 
         public function getMimetype(): string;
+
+        public function getStorage(): Storage\IStorage;
     }
 }
 
@@ -278,5 +286,47 @@ if (!class_exists(BeforeUserDeletedEvent::class)) {
         {
             return $this->user;
         }
+    }
+}
+
+namespace OCP\Files\Storage;
+
+if (!interface_exists(IStorage::class)) {
+    interface IStorage
+    {
+        public function instanceOfStorage(string $class): bool;
+    }
+}
+
+if (!interface_exists(ISharedStorage::class)) {
+    interface ISharedStorage extends IStorage
+    {
+        public function getShare(): \OCP\Share\IShare;
+    }
+}
+
+namespace OCP\Share;
+
+if (!interface_exists(IAttributes::class)) {
+    interface IAttributes
+    {
+        public function getAttribute(string $scope, string $key): mixed;
+    }
+}
+
+if (!interface_exists(IShare::class)) {
+    interface IShare
+    {
+        public function getAttributes(): ?IAttributes;
+    }
+}
+
+namespace Psr\Log;
+
+if (!interface_exists(LoggerInterface::class)) {
+    interface LoggerInterface
+    {
+        /** @param array<string, mixed> $context */
+        public function error(string | \Stringable $message, array $context = []): void;
     }
 }

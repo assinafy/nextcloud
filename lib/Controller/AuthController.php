@@ -52,7 +52,7 @@ final class AuthController extends Controller
     {
         $error = $this->request->getParam('error');
         if (is_string($error) && $error !== '') {
-            return $this->back('access_denied');
+            return $this->back($error === 'access_denied' ? 'access_denied' : 'connection_failed');
         }
 
         $state = $this->request->getParam('state');

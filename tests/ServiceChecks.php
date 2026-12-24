@@ -18,6 +18,7 @@ use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
 use OCP\IAppConfig;
 use OCP\IConfig;
+use OCP\IL10N;
 use OCP\IURLGenerator;
 use OCP\IUser;
 use OCP\IUserSession;
@@ -25,8 +26,28 @@ use OCP\Lock\ILockingProvider;
 use OCP\Lock\LockedException;
 use OCP\Security\ICrypto;
 use OCP\Security\ISecureRandom;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
+
+final class ServiceTestL10n implements IL10N
+{
+    public function getLanguageCode(): string
+    {
+        return 'pt_BR';
+    }
+}
+
+final class ServiceTestLogger implements LoggerInterface
+{
+    /** @var list<string> */
+    public array $errors = [];
+
+    public function error(string | \Stringable $message, array $context = []): void
+    {
+        $this->errors[] = (string) $message;
+    }
+}
 
 final class ServiceTestResponse implements IResponse
 {
@@ -66,6 +87,12 @@ final class ServiceTestClient implements IClient
         }
         if (!$response instanceof IResponse) {
             throw new RuntimeException('No fake response queued for ' . $method . ' ' . $url);
+        }
+        if ($method === 'POST' && str_ends_with($url, '/signers')) {
+            // Assinafy echoes the contact it created.
+            $contact = json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            $contact['data'] += json_decode($options['body'], true, 512, JSON_THROW_ON_ERROR);
+            return new ServiceTestResponse($response->getStatusCode(), json_encode($contact, JSON_THROW_ON_ERROR));
         }
         return $response;
     }
@@ -488,7 +515,7 @@ function runServiceChecks(callable $check, callable $rejects): void
         serviceTestApiResponse(serviceTestEstimate()),
     ]);
     [$oauth] = serviceTestOAuth(new ServiceTestClientService($client), serviceTestSession());
-    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory());
+    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory(), new ServiceTestL10n(), new ServiceTestLogger());
     $recipients = serviceTestRecipients();
     $recipients[] = [
         'name' => 'Certificate Signer',
@@ -505,7 +532,7 @@ function runServiceChecks(callable $check, callable $rejects): void
 
     $client = new ServiceTestClient([]);
     [$oauth] = serviceTestOAuth(new ServiceTestClientService($client), serviceTestSession());
-    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory());
+    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory(), new ServiceTestL10n(), new ServiceTestLogger());
     $rejects(static fn () => $api->saveContract('document-test', ['counterparty_name' => 'Example Company']), 'Standalone edit omitted updated_at.');
     $rejects(static fn () => $api->renewContract('document-test', ['term' => 1]), 'Contract renewal omitted updated_at.');
     $rejects(static fn () => $api->terminateContract('document-test', []), 'Contract termination omitted updated_at.');
@@ -517,7 +544,7 @@ function runServiceChecks(callable $check, callable $rejects): void
 
     $client = new ServiceTestClient([serviceTestApiResponse(['document_id' => 'document-test'])]);
     [$oauth] = serviceTestOAuth(new ServiceTestClientService($client), serviceTestSession());
-    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory());
+    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory(), new ServiceTestL10n(), new ServiceTestLogger());
     $terms = ['counterparty_name' => 'Example Company', 'updated_at' => '2026-10-31T12:00:00Z'];
     $api->saveContract('document-test', $terms);
     $updateBody = json_decode($client->requests[0][2]['body'], true, 512, JSON_THROW_ON_ERROR);
@@ -528,13 +555,13 @@ function runServiceChecks(callable $check, callable $rejects): void
         serviceTestApiResponse(['id' => 'document-test', 'status' => 'metadata_ready', 'assignment' => null]),
         serviceTestApiResponse(serviceTestEstimate()),
         serviceTestApiResponse(['id' => 'document-test', 'status' => 'metadata_ready', 'assignment' => null]),
-        serviceTestApiResponse(serviceTestEstimate()),
         serviceTestApiResponse([['id' => 'signer-test', 'full_name' => 'Example Signer', 'email' => 'signer@example.invalid']]),
+        serviceTestApiResponse(serviceTestEstimate()),
         serviceTestApiResponse(['id' => 'assignment-test']),
         serviceTestApiResponse(['document_id' => 'document-test', 'status' => 'draft']),
     ]);
     [$oauth] = serviceTestOAuth(new ServiceTestClientService($client), serviceTestSession());
-    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory());
+    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory(), new ServiceTestL10n(), new ServiceTestLogger());
     $quote = $api->estimate('document-test', serviceTestRecipients(), false);
     $result = $api->send('document-test', serviceTestRecipients(), false, $quote['quoteId'], '', 30, ['counterparty_name' => 'Example Company']);
     $check($result['assignment']['id'] === 'assignment-test', 'Assignment result was not preserved.');
@@ -552,12 +579,12 @@ function runServiceChecks(callable $check, callable $rejects): void
         serviceTestApiResponse(['id' => 'document-test', 'status' => 'metadata_ready', 'assignment' => null]),
         serviceTestApiResponse(serviceTestEstimate()),
         serviceTestApiResponse(['id' => 'document-test', 'status' => 'metadata_ready', 'assignment' => null]),
-        serviceTestApiResponse(serviceTestEstimate()),
         serviceTestApiResponse([['id' => 'signer-test', 'full_name' => 'Example Signer', 'email' => 'signer@example.invalid']]),
+        serviceTestApiResponse(serviceTestEstimate()),
         new RuntimeException('Synthetic transport failure'),
     ]);
     [$oauth] = serviceTestOAuth(new ServiceTestClientService($client), serviceTestSession());
-    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory());
+    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory(), new ServiceTestL10n(), new ServiceTestLogger());
     $quote = $api->estimate('document-test', serviceTestRecipients(), false);
     $rejects(static fn () => $api->send('document-test', serviceTestRecipients(), false, $quote['quoteId'], '', 30, []), 'Ambiguous assignment transport failure did not fail explicitly.');
     $assignmentRequests = array_values(array_filter($client->requests, static fn (array $request): bool => str_ends_with($request[1], '/assignments')));
@@ -573,17 +600,17 @@ function runServiceChecks(callable $check, callable $rejects): void
         serviceTestApiResponse(['id' => 'document-test', 'status' => 'metadata_ready', 'assignment' => null]),
         serviceTestApiResponse(serviceTestEstimate()),
         serviceTestApiResponse(['id' => 'document-test', 'status' => 'metadata_ready', 'assignment' => null]),
-        serviceTestApiResponse(serviceTestEstimate()),
         serviceTestApiResponse([[
             'id' => 'signer-test',
             'full_name' => 'Example Signer',
             'email' => 'signer@example.invalid',
             'whatsapp_phone_number' => '+5551999431983',
         ]]),
+        serviceTestApiResponse(serviceTestEstimate()),
         serviceTestApiResponse(['id' => 'assignment-test']),
     ]);
     [$oauth] = serviceTestOAuth(new ServiceTestClientService($client), serviceTestSession());
-    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory());
+    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory(), new ServiceTestL10n(), new ServiceTestLogger());
     $quote = $api->estimate('document-test', $whatsapp, false);
     $result = $api->send('document-test', $whatsapp, false, $quote['quoteId'], '', 30, []);
     $check($result['assignment']['id'] === 'assignment-test', 'A Brazilian number typed without 55 conflicted with its saved contact.');
@@ -602,7 +629,7 @@ function runServiceChecks(callable $check, callable $rejects): void
         serviceTestApiResponse(['url' => OAuthService::APP_ORIGIN . '/embed/synthetic-token']),
     ]);
     [$oauth] = serviceTestOAuth(new ServiceTestClientService($client), serviceTestSession());
-    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory());
+    $api = new AssinafyClient($oauth, new ServiceTestClientService($client), new ServiceTestTimeFactory(), new ServiceTestL10n(), new ServiceTestLogger());
     $session = $api->createEmbedSession('document-test', 'signer-test');
     $check($session['url'] === OAuthService::APP_ORIGIN . '/embed/synthetic-token', 'Embed session URL was not returned.');
     $check(str_ends_with($client->requests[1][1], '/documents/document-test/assignments/assignment-test/signers/signer-test/embed-sessions'), 'Embed session used the wrong route.');

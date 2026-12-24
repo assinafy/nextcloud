@@ -89,7 +89,12 @@ final class ContractInput
             $value = $input['value'];
             if ($value === '' || $value === null) {
                 $output['value'] = null;
-            } elseif (!is_numeric($value) || (float) $value < 0 || (float) $value > 9999999999999.99 || round((float) $value, 2) !== (float) $value) {
+            } elseif (
+                !is_numeric($value)
+                // A float cannot hold every digit of a long string, so check its decimals as text.
+                || is_string($value) && preg_match('/^\d+(?:\.\d{1,2})?$/D', $value) !== 1
+                || (float) $value < 0 || (float) $value > 9999999999999.99 || round((float) $value, 2) !== (float) $value
+            ) {
                 throw new AssinafyException('Contract value must be between zero and 9,999,999,999,999.99 with at most two decimal places.');
             } else {
                 $output['value'] = (float) $value;

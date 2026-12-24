@@ -286,7 +286,7 @@ final class DomainTest extends TestCase
             'https://localhost./hook', 'https://192.0.2.1/hook', 'https://[::ffff:127.0.0.1]/hook'];
         foreach ($urls as $url) {
             try {
-                WebhookInput::sanitize(['url' => $url, 'email' => 'webhooks@example.invalid', 'events' => ['document_signed']]);
+                WebhookInput::sanitize(['url' => $url, 'email' => 'webhooks@example.invalid', 'events' => ['signer_signed_document']]);
                 self::fail('Expected invalid webhook URL to be rejected.');
             } catch (AssinafyException) {
                 self::assertTrue(true);
@@ -309,14 +309,14 @@ final class DomainTest extends TestCase
         self::assertSame([
             'url' => 'https://hooks.example.invalid/assinafy',
             'email' => 'webhooks@example.invalid',
-            'events' => ['document_signed'],
+            'events' => ['signer_signed_document'],
             'name' => 'Production hook',
             'is_active' => true,
             'signing_enabled' => true,
         ], WebhookInput::sanitize([
             'url' => 'https://hooks.example.invalid/assinafy',
             'email' => 'webhooks@example.invalid',
-            'events' => ['document_signed', 'document_signed'],
+            'events' => ['signer_signed_document', 'signer_signed_document'],
             'name' => 'Production hook',
             'is_active' => true,
             'signing_enabled' => true,
@@ -328,11 +328,26 @@ final class DomainTest extends TestCase
     {
         foreach (['https://[::1]/hook', 'https://[fd00::1]/hook', 'https://[fe80::1]/hook'] as $url) {
             try {
-                WebhookInput::sanitize(['url' => $url, 'email' => 'webhooks@example.invalid', 'events' => ['document_signed']]);
+                WebhookInput::sanitize(['url' => $url, 'email' => 'webhooks@example.invalid', 'events' => ['signer_signed_document']]);
                 self::fail('Expected non-public IPv6 URL to be rejected.');
             } catch (AssinafyException) {
                 self::assertTrue(true);
             }
         }
+    }
+
+    #[Test]
+    public function equalAmountsKeepTheQuoteAndLongDecimalsAreRejected(): void
+    {
+        $estimate = [
+            'has_sufficient_resources' => true, 'documents' => 1, 'needs_extra_document' => false,
+            'extra_document_cost' => 0, 'credits' => 0, 'total_credits' => 0, 'breakdown' => [],
+        ];
+        self::assertSame(Quote::fingerprint($estimate), Quote::fingerprint(['credits' => 0.0, 'total_credits' => 0.0] + $estimate));
+        self::assertNotSame(Quote::fingerprint($estimate), Quote::fingerprint(['total_credits' => 0.45] + $estimate));
+
+        self::assertSame(['value' => 150.75], ContractInput::sanitize(['value' => '150.75']));
+        $this->expectException(AssinafyException::class);
+        ContractInput::sanitize(['value' => '9999999999999.991']);
     }
 }

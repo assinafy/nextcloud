@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented in this file. The format follows Keep a Changelog and the project uses Semantic Versioning.
 
+## [0.6.1] - 2026-12-24
+
+### Fixed
+
+- Connecting, refreshing and disconnecting work on servers that keep file locks in the database, such as PostgreSQL servers without Redis.
+- Changing the OAuth client ID no longer breaks existing connections. Deleting a Nextcloud user succeeds even when the Assinafy connection cannot be revoked.
+- Error messages follow the user's Nextcloud language, and names show characters such as `&` correctly.
+- PDFs from shares that forbid downloads cannot be uploaded. PDFs available through more than one share can be selected.
+- Document titles are applied during upload, so preparation no longer fails while Assinafy processes the PDF.
+- New contacts are checked against the requested phone and CPF or CNPJ before sending. The final price is confirmed after contacts are resolved.
+- Initial contract terms no longer replace existing ones. A contract failure after a send always reports that the document was sent, and closing the contract section warns that its terms will not be sent.
+- Webhook edits send only changed fields, repeated clicks no longer hide a new signing secret, and retry appears only for deliveries that Assinafy accepts.
+- Endpoints remain available when the delivery history cannot be loaded. Failed page changes keep the current page.
+- Contact search handles result counts that exactly fill a page.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added
@@ -122,6 +137,7 @@ First public release.
 - Responsive English interface and Brazilian Portuguese localization.
 - Administration settings, automated checks, release packaging, and operator documentation.
 
+[0.6.1]: https://github.com/assinafy/nextcloud/releases/tag/v0.6.1
 [0.6.0]: https://github.com/assinafy/nextcloud/releases/tag/v0.6.0
 [0.5.2]: https://github.com/assinafy/nextcloud/releases/tag/v0.5.2
 [0.5.1]: https://github.com/assinafy/nextcloud/releases/tag/v0.5.1

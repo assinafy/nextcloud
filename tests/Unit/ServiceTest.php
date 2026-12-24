@@ -9,6 +9,8 @@ use OCA\Assinafy\Service\AssinafyClient;
 use OCA\Assinafy\Service\OAuthService;
 use OCA\Assinafy\Tests\ServiceTestClient;
 use OCA\Assinafy\Tests\ServiceTestClientService;
+use OCA\Assinafy\Tests\ServiceTestL10n;
+use OCA\Assinafy\Tests\ServiceTestLogger;
 use OCA\Assinafy\Tests\ServiceTestTimeFactory;
 use OCP\Files\File;
 use PHPUnit\Framework\Attributes\Test;
@@ -34,37 +36,15 @@ final class ServiceTest extends TestCase
         $client = new ServiceTestClient([serviceTestApiResponse(['id' => 'document-test', 'name' => 'example.pdf'])]);
         $clients = new ServiceTestClientService($client);
         [$oauth] = serviceTestOAuth($clients, serviceTestSession());
-        $api = new AssinafyClient($oauth, $clients, new ServiceTestTimeFactory());
+        $api = new AssinafyClient($oauth, $clients, new ServiceTestTimeFactory(), new ServiceTestL10n(), new ServiceTestLogger());
 
-        self::assertSame('document-test', $api->prepare($file, 'example')['id']);
+        self::assertSame('document-test', $api->prepare($file, 'Q1/Q2 "example"')['id']);
+        self::assertCount(1, $client->requests);
+        self::assertSame('Q1-Q2 -example-.pdf', $client->requests[0][2]['multipart'][0]['filename']);
         self::assertSame(OAuthService::API_BASE . '/accounts/account-test/documents', $client->requests[0][1]);
         self::assertSame('file', $client->requests[0][2]['multipart'][0]['name']);
         self::assertFalse($client->requests[0][2]['allow_redirects']);
         self::assertFalse(is_resource($stream));
-    }
-
-    #[Test]
-    public function prepareRequiresConfirmationForTheUploadedDocument(): void
-    {
-        $file = $this->createStub(File::class);
-        $file->method('getName')->willReturn('example.pdf');
-        $file->method('fopen')->willReturn(fopen('php://temp', 'w+'));
-        $client = new ServiceTestClient([
-            serviceTestApiResponse(['id' => 'document-test', 'name' => 'example.pdf']),
-            serviceTestApiResponse(['id' => 'different-document', 'name' => 'new.pdf']),
-        ]);
-        $clients = new ServiceTestClientService($client);
-        [$oauth] = serviceTestOAuth($clients, serviceTestSession());
-        $api = new AssinafyClient($oauth, $clients, new ServiceTestTimeFactory());
-
-        try {
-            $api->prepare($file, 'new');
-            self::fail('A different document was selected after rename.');
-        } catch (AssinafyException $error) {
-            self::assertSame('invalid_response', $error->errorCode());
-            self::assertSame('PATCH', $client->requests[1][0]);
-            self::assertSame(['name' => 'new.pdf'], json_decode($client->requests[1][2]['body'], true, flags: JSON_THROW_ON_ERROR));
-        }
     }
 
     #[Test]

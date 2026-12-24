@@ -77,6 +77,7 @@ final class OAuthService
         $redirectUri = $this->callbackUrl();
 
         $this->store->saveAttempt($this->userId(), [
+            'clientId' => $clientId,
             'state' => $state,
             'verifier' => $verifier,
             'createdAt' => $this->timeFactory->getTime(),
@@ -120,7 +121,7 @@ final class OAuthService
 
             $tokens = $this->form((string) $attempt['tokenEndpoint'], [
                 'grant_type' => 'authorization_code',
-                'client_id' => $this->config->clientId(),
+                'client_id' => $this->issuedTo($attempt),
                 'redirect_uri' => (string) $attempt['redirectUri'],
                 'code' => $code,
                 'code_verifier' => (string) $attempt['verifier'],
@@ -135,7 +136,7 @@ final class OAuthService
             } catch (Throwable $error) {
                 $refreshToken = $tokens->data['refresh_token'] ?? null;
                 if (is_string($refreshToken)) {
-                    $this->revoke($refreshToken, (string) $attempt['revocationEndpoint']);
+                    $this->revoke($refreshToken, $attempt);
                 }
                 throw $error;
             }
@@ -163,7 +164,7 @@ final class OAuthService
                 }
 
                 $session = $token + [
-                    'subject' => trim($subject),
+                    'clientId' => $this->issuedTo($attempt),
                     'name' => trim($profile->data['name'] ?? ''),
                     'email' => trim($profile->data['email'] ?? ''),
                     'accountId' => trim($accountId),
@@ -176,7 +177,7 @@ final class OAuthService
 
                 return $session;
             } catch (Throwable $error) {
-                $this->revoke($token['refreshToken'], (string) $attempt['revocationEndpoint']);
+                $this->revoke($token['refreshToken'], $attempt);
                 throw $error;
             }
         } finally {
@@ -222,7 +223,7 @@ final class OAuthService
             try {
                 $response = $this->form((string) $session['tokenEndpoint'], [
                     'grant_type' => 'refresh_token',
-                    'client_id' => $this->config->clientId(),
+                    'client_id' => $this->issuedTo($session),
                     'refresh_token' => $refreshToken,
                 ]);
             } catch (AssinafyException $error) {
@@ -249,7 +250,7 @@ final class OAuthService
             } catch (AssinafyException) {
                 $replacement = $response->data['refresh_token'] ?? null;
                 if (is_string($replacement)) {
-                    $this->revoke($replacement, (string) ($session['revocationEndpoint'] ?? ''));
+                    $this->revoke($replacement, $session);
                 }
                 $this->store->deleteSession($userId);
                 throw new AssinafyException('The OAuth refresh result was uncertain. Connect again.', 401, 'session_expired');
@@ -260,7 +261,7 @@ final class OAuthService
                 $this->store->saveSession($userId, $updated);
             } catch (Throwable $failure) {
                 // The previous refresh token is already retired; never leave it stored for a replay.
-                $this->revoke((string) $tokens['refreshToken'], (string) ($session['revocationEndpoint'] ?? ''));
+                $this->revoke((string) $tokens['refreshToken'], $session);
                 try {
                     $this->store->deleteSession($userId);
                 } catch (Throwable) {
@@ -289,10 +290,7 @@ final class OAuthService
             $this->unlock($lock);
         }
         if ($session !== null && is_string($session['refreshToken'] ?? null)) {
-            $this->revoke(
-                $session['refreshToken'],
-                (string) ($session['revocationEndpoint'] ?? ''),
-            );
+            $this->revoke($session['refreshToken'], $session);
         }
     }
 
@@ -386,14 +384,26 @@ final class OAuthService
         ];
     }
 
-    private function revoke(string $token, string $endpoint): void
+    /**
+     * The client a grant belongs to; the administrator may have changed the configured one since.
+     *
+     * @param array<string, mixed> $grant
+     */
+    private function issuedTo(array $grant): string
     {
+        return (string) ($grant['clientId'] ?? $this->config->clientId());
+    }
+
+    /** @param array<string, mixed> $grant the attempt or session that holds the token */
+    private function revoke(string $token, array $grant): void
+    {
+        $endpoint = (string) ($grant['revocationEndpoint'] ?? '');
         if ($token === '' || $endpoint === '') {
             return;
         }
         try {
             $this->form($endpoint, [
-                'client_id' => $this->config->clientId(),
+                'client_id' => $this->issuedTo($grant),
                 'token' => $token,
                 'token_type_hint' => 'refresh_token',
             ]);
@@ -469,7 +479,8 @@ final class OAuthService
     /** Waits briefly for a concurrent OAuth operation, then reads state that request may have changed. */
     private function lock(string $userId): string
     {
-        $path = '/assinafy/oauth/' . hash('sha256', $userId);
+        // Nextcloud's database locking stores this key in a 64-character column.
+        $path = 'assinafy/' . md5($userId);
         for ($attempt = 1;; $attempt++) {
             try {
                 $this->locking->acquireLock($path, ILockingProvider::LOCK_EXCLUSIVE);

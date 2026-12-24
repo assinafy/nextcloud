@@ -10,6 +10,8 @@ use OCA\Assinafy\Service\AssinafyClient;
 use OCA\Assinafy\Service\OAuthService;
 use OCA\Assinafy\Tests\ServiceTestClient;
 use OCA\Assinafy\Tests\ServiceTestClientService;
+use OCA\Assinafy\Tests\ServiceTestL10n;
+use OCA\Assinafy\Tests\ServiceTestLogger;
 use OCA\Assinafy\Tests\ServiceTestResponse;
 use OCA\Assinafy\Tests\ServiceTestTimeFactory;
 use PHPUnit\Framework\Attributes\Test;
@@ -38,8 +40,8 @@ final class AssinafyClientTest extends TestCase
         ];
         foreach ($responses as $response) {
             [$api, $http] = $this->client([
-                $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
-                serviceTestApiResponse(['id' => 'signer-test']), $response,
+                $this->ready(), serviceTestApiResponse([]),
+                serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse(serviceTestEstimate()), $response,
             ]);
             try {
                 $api->send('doc', serviceTestRecipients(), false, Quote::fingerprint(serviceTestEstimate()), '', 30, ['value' => 100]);
@@ -89,12 +91,10 @@ final class AssinafyClientTest extends TestCase
         $estimate = ['has_sufficient_resources' => false] + serviceTestEstimate();
         $quote = Quote::fingerprint($estimate);
         foreach ([false, true] as $envelope) {
-            $responses = [$this->ready()];
-            if ($envelope) {
-                $responses[] = serviceTestApiResponse([]);
-                $responses[] = serviceTestApiResponse(['id' => 'signer-test']);
-            }
-            $responses[] = serviceTestApiResponse($estimate);
+            $responses = [
+                $this->ready(), serviceTestApiResponse([]),
+                serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse($estimate),
+            ];
             [$api, $http] = $this->client($responses);
             try {
                 if ($envelope) {
@@ -123,19 +123,20 @@ final class AssinafyClientTest extends TestCase
         ];
         foreach ($pairs as [$method, $channel, $upstream]) {
             [$api, $http] = $this->client([
-                $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
-                serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse(['id' => 'assignment-test']),
+                $this->ready(), serviceTestApiResponse([]),
+                serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse(['id' => 'assignment-test']),
             ]);
             $recipient = array_replace(serviceTestRecipients()[0], ['method' => $method, 'notification' => $channel, 'phone' => '+5511999999999', 'taxId' => '11144477735']);
             $result = $api->send('doc', [$recipient], false, Quote::fingerprint(serviceTestEstimate()), '', 30, []);
             self::assertSame('assignment-test', $result['assignment']['id']);
             $body = json_decode($http->requests[4][2]['body'], true, flags: JSON_THROW_ON_ERROR);
-            $estimate = json_decode($http->requests[1][2]['body'], true, flags: JSON_THROW_ON_ERROR);
-            self::assertSame($body['signers'][0], ['id' => 'signer-test'] + $estimate['signers'][0]);
+            $estimate = json_decode($http->requests[3][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame($body['signers'], $estimate['signers']);
+            self::assertSame('signer-test', $body['signers'][0]['id']);
             self::assertSame($upstream, $body['signers'][0]['verification_method']);
             self::assertSame([ucfirst($channel)], $body['signers'][0]['notification_methods']);
             self::assertSame(0, $body['max_total_credits']);
-            $contact = json_decode($http->requests[3][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+            $contact = json_decode($http->requests[2][2]['body'], true, flags: JSON_THROW_ON_ERROR);
             self::assertSame(in_array($method, ['biometric', 'certificate'], true), isset($contact['government_id']));
             self::assertSame($channel === 'whatsapp', isset($contact['whatsapp_phone_number']));
 
@@ -156,10 +157,10 @@ final class AssinafyClientTest extends TestCase
     {
         $estimate = ['total_credits' => 0.45, 'credits' => 0.45] + serviceTestEstimate();
         [$api, $http] = $this->client([
-            $this->ready(), serviceTestApiResponse($estimate),
+            $this->ready(),
             serviceTestApiResponse([]), serviceTestApiResponse(['id' => 'first']),
             serviceTestApiResponse([]), serviceTestApiResponse(['id' => 'second']),
-            serviceTestApiResponse(['id' => 'assignment']),
+            serviceTestApiResponse($estimate), serviceTestApiResponse(['id' => 'assignment']),
         ]);
         $recipients = serviceTestRecipients();
         $recipients[] = [
@@ -168,11 +169,11 @@ final class AssinafyClientTest extends TestCase
         ];
         $api->send('doc', $recipients, true, Quote::fingerprint($estimate), '', 30, []);
         $body = json_decode($http->requests[6][2]['body'], true, flags: JSON_THROW_ON_ERROR);
-        $review = json_decode($http->requests[1][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+        $review = json_decode($http->requests[5][2]['body'], true, flags: JSON_THROW_ON_ERROR);
         self::assertSame([1, 2], array_column($review['signers'], 'step'));
         self::assertSame([1, 2], array_column($body['signers'], 'step'));
         self::assertSame(0.45, $body['max_total_credits']);
-        self::assertSame('12ABC34501DE35', json_decode($http->requests[5][2]['body'], true, flags: JSON_THROW_ON_ERROR)['government_id']);
+        self::assertSame('12ABC34501DE35', json_decode($http->requests[4][2]['body'], true, flags: JSON_THROW_ON_ERROR)['government_id']);
     }
 
     #[Test]
@@ -187,9 +188,28 @@ final class AssinafyClientTest extends TestCase
         $body = json_decode($http->requests[3][2]['body'], true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('saved', $body['signers'][0]['id']);
 
-        [$api] = $this->client([$this->ready(), $first, $first]);
-        $this->expectExceptionMessage('Assinafy repeated a contact search page.');
+        [$api, $http] = $this->client([
+            $this->ready(), $first, $first, serviceTestApiResponse(['id' => 'created']), serviceTestApiResponse(serviceTestEstimate()),
+        ]);
         $api->estimateEnvelope('Example', ['doc'], serviceTestRecipients(), 30);
+        self::assertSame(['GET', 'GET', 'GET', 'POST', 'POST'], array_column($http->requests, 0));
+        self::assertStringContainsString('"id":"created"', $http->requests[4][2]['body']);
+    }
+
+    #[Test]
+    public function requestsAskForTheNextcloudLanguage(): void
+    {
+        [$api, $http] = $this->client([serviceTestApiResponse([]), $this->ready(), serviceTestApiResponse(serviceTestEstimate())]);
+        $api->webhookEventTypes();
+        $api->estimate('doc', serviceTestRecipients(), false);
+        foreach ($http->requests as [, , $options]) {
+            self::assertSame('pt-BR', $options['headers']['Accept-Language']);
+            self::assertSame('application/json', $options['headers']['Accept']);
+            self::assertStringStartsWith('Bearer ', $options['headers']['Authorization']);
+            self::assertFalse($options['http_errors']);
+            self::assertFalse($options['allow_redirects']);
+        }
+        self::assertSame('application/json', $http->requests[2][2]['headers']['Content-Type']);
     }
 
     #[Test]
@@ -209,14 +229,14 @@ final class AssinafyClientTest extends TestCase
 
         foreach ($cases as [$recipient, $match]) {
             [$api, $http] = $this->client([
-                $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([$match]),
+                $this->ready(), serviceTestApiResponse([$match]),
             ]);
             try {
                 $api->send('doc', [$recipient], false, Quote::fingerprint(serviceTestEstimate()), '', 30, []);
                 self::fail('A conflicting saved contact reached assignment creation.');
             } catch (AssinafyException $error) {
                 self::assertSame('contact_conflict', $error->errorCode());
-                self::assertCount(3, $http->requests);
+                self::assertCount(2, $http->requests);
             }
         }
     }
@@ -224,10 +244,14 @@ final class AssinafyClientTest extends TestCase
     #[Test]
     public function paidSendPreservesPartialContractFailure(): void
     {
-        foreach ([serviceTestApiResponse(null, 403), serviceTestApiResponse([]), serviceTestApiResponse(['document_id' => 'another'])] as $failure) {
+        foreach (
+            [
+            serviceTestApiResponse(null, 403), new ServiceTestResponse(400, '{"status":400,"message":"","data":null}'), serviceTestApiResponse([]), serviceTestApiResponse(['document_id' => 'another']),
+            ] as $failure
+        ) {
             [$api] = $this->client([
-                $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
-                serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse(['id' => 'assignment-test']),
+                $this->ready(), serviceTestApiResponse([]),
+                serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse(['id' => 'assignment-test']),
                 $failure,
             ]);
             $result = $api->send('doc', serviceTestRecipients(), false, Quote::fingerprint(serviceTestEstimate()), '', 30, ['counterparty_name' => 'Example Company']);
@@ -238,16 +262,48 @@ final class AssinafyClientTest extends TestCase
     }
 
     #[Test]
+    public function initialTermsNeverReplaceAnExistingContract(): void
+    {
+        [$api, $http] = $this->client([
+            serviceTestApiResponse(['id' => 'doc', 'status' => 'metadata_ready', 'assignment' => null, 'has_contract' => true]),
+        ]);
+        try {
+            $api->send('doc', serviceTestRecipients(), false, 'quote', '', 30, ['value' => 100]);
+            self::fail('A send with new terms would replace an existing contract.');
+        } catch (AssinafyException $error) {
+            self::assertSame('contract_exists', $error->errorCode());
+            self::assertCount(1, $http->requests);
+        }
+    }
+
+    #[Test]
+    public function aNewContactWithAReinterpretedPhoneStopsTheSend(): void
+    {
+        [$api, $http] = $this->client([
+            $this->ready(), serviceTestApiResponse([]),
+            serviceTestApiResponse(['id' => 'signer-test', 'whatsapp_phone_number' => '+5511888888888']),
+        ]);
+        $recipient = array_replace(serviceTestRecipients()[0], ['method' => 'whatsapp', 'notification' => 'whatsapp', 'phone' => '+5511999999999']);
+        try {
+            $api->send('doc', [$recipient], false, Quote::fingerprint(serviceTestEstimate()), '', 30, []);
+            self::fail('An invitation would reach a different number.');
+        } catch (AssinafyException $error) {
+            self::assertSame('contact_conflict', $error->errorCode());
+            self::assertCount(3, $http->requests);
+        }
+    }
+
+    #[Test]
     public function embeddedRecipientReachesEstimatesAndAssignments(): void
     {
         [$api, $http] = $this->client([
-            $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
-            serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse(['id' => 'assignment-test']),
+            $this->ready(), serviceTestApiResponse([]),
+            serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse(['id' => 'assignment-test']),
         ]);
         $recipient = array_replace(serviceTestRecipients()[0], ['embedded' => true]);
         $api->send('doc', [$recipient], false, Quote::fingerprint(serviceTestEstimate()), '', 30, []);
 
-        $estimate = json_decode($http->requests[1][2]['body'], true, flags: JSON_THROW_ON_ERROR);
+        $estimate = json_decode($http->requests[3][2]['body'], true, flags: JSON_THROW_ON_ERROR);
         $assignment = json_decode($http->requests[4][2]['body'], true, flags: JSON_THROW_ON_ERROR);
         self::assertTrue($estimate['signers'][0]['embedded']);
         self::assertTrue($assignment['signers'][0]['embedded']);
@@ -386,8 +442,8 @@ final class AssinafyClientTest extends TestCase
     public function aCreditCeilingRefusalRequiresAnotherPriceReview(): void
     {
         [$api, $http] = $this->client([
-            $this->ready(), serviceTestApiResponse(serviceTestEstimate()), serviceTestApiResponse([]),
-            serviceTestApiResponse(['id' => 'signer-test']),
+            $this->ready(), serviceTestApiResponse([]),
+            serviceTestApiResponse(['id' => 'signer-test']), serviceTestApiResponse(serviceTestEstimate()),
             new ServiceTestResponse(409, '{"status":409,"code":"CreditCeilingExceeded","data":null}'),
         ]);
         try {
@@ -559,7 +615,7 @@ final class AssinafyClientTest extends TestCase
         $http = new ServiceTestClient($responses);
         $clients = new ServiceTestClientService($http);
         [$oauth] = serviceTestOAuth($clients, serviceTestSession());
-        return [new AssinafyClient($oauth, $clients, new ServiceTestTimeFactory()), $http];
+        return [new AssinafyClient($oauth, $clients, new ServiceTestTimeFactory(), new ServiceTestL10n(), new ServiceTestLogger()), $http];
     }
 
     private function ready(): ServiceTestResponse

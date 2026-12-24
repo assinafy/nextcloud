@@ -10,6 +10,7 @@ use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
 use OCP\Files\NotFoundException;
+use OCP\Files\Storage\ISharedStorage;
 use OCP\IUserSession;
 
 final class FileService
@@ -63,15 +64,21 @@ final class FileService
         } catch (NotFoundException) {
             $nodes = [];
         }
-        if (count($nodes) !== 1 || !$nodes[0] instanceof File || !self::isPdf($nodes[0])) {
+        // One file can be mounted more than once, for example through two shares.
+        $files = array_values(array_filter($nodes, static fn (Node $node): bool => $node instanceof File && self::isPdf($node)));
+        if ($files === []) {
             throw new AssinafyException('PDF file not found.', 404, 'file_not_found');
         }
-        $size = $nodes[0]->getSize();
+        $files = array_values(array_filter($files, self::canDownload(...)));
+        if ($files === []) {
+            throw new AssinafyException('The owner of this file does not allow downloads.', 403, 'download_forbidden');
+        }
+        $size = $files[0]->getSize();
         if ($size <= 0 || $size > self::MAX_BYTES) {
             throw new AssinafyException('The PDF must be between 1 byte and 25 MB.', 400, 'invalid_file_size');
         }
 
-        return $nodes[0];
+        return $files[0];
     }
 
     private function userFolder(): Folder
@@ -81,6 +88,16 @@ final class FileService
             throw new AssinafyException('A Nextcloud login is required.', 401, 'not_authenticated');
         }
         return $this->rootFolder->getUserFolder($user->getUID());
+    }
+
+    private static function canDownload(File $file): bool
+    {
+        $storage = $file->getStorage();
+        if (!$storage->instanceOfStorage(ISharedStorage::class)) {
+            return true;
+        }
+        /** @var ISharedStorage $storage */
+        return $storage->getShare()->getAttributes()?->getAttribute('permissions', 'download') !== false;
     }
 
     private static function isPdf(File $file): bool

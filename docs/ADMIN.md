@@ -58,7 +58,7 @@ The app manages Assinafy outbound endpoints; it is not itself a webhook receiver
 - deduplicate by `webhook-id`;
 - return a `2xx` response only after durable acceptance.
 
-Use **Send test** to verify one endpoint before enabling regular delivery. Accept the `webhook_test` event even though it is absent from the subscription catalog. Its subject is the endpoint and its payload and origin are null. The receiver has ten seconds to respond. A test can reach an inactive or held endpoint and leaves its state unchanged. The limit is ten tests per user per ten minutes.
+An endpoint created in the app is active immediately. Use **Send test** to verify it, or select **Pause** first when the receiver is not ready. Accept the `webhook_test` event even though it is absent from the subscription catalog. Its subject is the endpoint and its payload and origin are null. The receiver has ten seconds to respond. A test can reach an inactive or held endpoint and leaves its state unchanged. The limit is ten tests per user per ten minutes.
 
 Never put a webhook signing secret into Nextcloud app configuration unless a separate receiver implementation is designed to consume it.
 
@@ -72,4 +72,4 @@ Never put a webhook signing secret into Nextcloud app configuration unless a sep
 
 Version `0.x` releases may add validated fields or adjust local route payloads while preserving the documented Assinafy resource behavior.
 
-Envelopes require the workspace’s Envelopes plan feature and use the existing document scopes. Embed sessions also use the existing document scopes; only origin management remains unavailable to OAuth applications.
+Envelopes require the workspace’s Envelopes plan feature and use the existing document scopes.

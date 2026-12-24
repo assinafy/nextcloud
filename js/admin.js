@@ -3,7 +3,7 @@
 
 	const form = document.getElementById('assinafy-admin-form');
 	if (!form) return;
-	const tr = (message) => typeof t === 'function' ? t('assinafy', message) : message;
+	const tr = (message) => typeof t === 'function' ? t('assinafy', message, {}, undefined, {escape: false, sanitize: false}) : message;
 
 	form.addEventListener('submit', async (event) => {
 		event.preventDefault();
@@ -19,7 +19,7 @@
 			});
 			if (response.status === 429) throw new Error(tr('Too many requests. Try again later.'));
 			const data = await response.json();
-			if (!response.ok) throw new Error(data.message || tr('The setting could not be saved.'));
+			if (!response.ok) throw new Error(tr(data.message || 'The setting could not be saved.'));
 			status.textContent = tr('Saved');
 		} catch (error) {
 			status.textContent = error instanceof Error ? error.message : tr('The setting could not be saved.');
