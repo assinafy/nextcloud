@@ -14,6 +14,7 @@ use OCP\Config\IUserConfig;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
+use OCP\Http\Client\LocalServerException;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IURLGenerator;
@@ -288,6 +289,24 @@ final class OAuthServiceTest extends TestCase
             self::assertSame('session_expired', $error->errorCode());
             self::assertNull($this->oauth->session());
             self::assertCount(1, $this->requests);
+        }
+    }
+
+    #[Test]
+    public function aRefreshThatWasNeverSentKeepsTheGrant(): void
+    {
+        $this->put('oauth_session', $this->session());
+        $response = $this->createStub(IResponse::class);
+        $response->method('getStatusCode')->willThrowException(new LocalServerException('No DNS record found'));
+        $this->respondWith([$response]);
+        try {
+            $this->oauth->accessToken();
+            self::fail('An unsent refresh was reported as successful.');
+        } catch (AssinafyException $error) {
+            self::assertSame('unreachable', $error->errorCode());
+            self::assertSame(503, $error->httpStatus());
+            self::assertNotNull($this->oauth->session());
+            self::assertSame('unlock', $this->events[array_key_last($this->events)]);
         }
     }
 

@@ -15,6 +15,7 @@ final class OAuthError
         'workspace_required' => 'Choose exactly one Assinafy workspace when granting access.',
         'oauth_busy' => 'Your Assinafy connection is being updated. Try again.',
         'transport_error' => 'Assinafy could not be reached.',
+        'unreachable' => 'Assinafy could not be reached.',
         'connection_failed' => 'The Assinafy connection could not be completed.',
     ];
 

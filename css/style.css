@@ -214,14 +214,15 @@
 	border-bottom: 0;
 }
 
-.assinafy-file-row.is-folder {
-	grid-template-columns: minmax(0, 1fr);
+.assinafy-app button.assinafy-file-row.is-folder {
+	grid-template-columns: minmax(0, 1fr) auto;
+	width: 100%;
 	font-weight: 600;
+	text-align: left;
 }
 
 .assinafy-file-row.is-folder::before {
 	content: '›';
-	float: right;
 	order: 2;
 	font-size: 22px;
 }

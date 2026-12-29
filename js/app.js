@@ -42,6 +42,7 @@
 	const state = {
 		connected: false,
 		folder: '',
+		filesRequest: 0,
 		fileId: null,
 		files: new Map(),
 		preparedDocuments: new Map(),
@@ -88,10 +89,11 @@
 		try {
 			data = await response.json();
 		} catch (_) {
-			if (response.status === 429) throw new ApiError(tr('Too many requests. Try again later.'), 429, 'rate_limited');
 			throw new ApiError(tr('The server returned an unreadable response.'), response.status, 'invalid_response');
 		}
 		if (!response.ok) {
+			// Nextcloud's own rate limit answers with an empty list; Assinafy's carries a message.
+			if (response.status === 429 && !data.message) throw new ApiError(tr('Too many requests. Try again later.'), 429, 'rate_limited');
 			const code = data.error || 'request_failed';
 			// Ask the server for the real state; the administrator may also have removed the OAuth client.
 			if (endsSession(response.status, code)) bootstrap().catch(report);
@@ -220,7 +222,9 @@
 	}
 
 	async function loadFiles(path) {
+		const request = state.filesRequest += 1;
 		const data = await api('/api/files', {query: {path}});
+		if (request !== state.filesRequest) return;
 		state.folder = path;
 		$('#assinafy-folder-path').textContent = `/${path}`;
 		$('#assinafy-folder-up').hidden = path === '';
@@ -442,16 +446,16 @@
 	const isEnvelope = () => $('#assinafy-envelope-mode').checked;
 
 	async function estimateWithRetry(path, body) {
-		for (let attempt = 0; attempt < 20; attempt += 1) {
+		for (let attempt = 0; ; attempt += 1) {
 			try {
 				return await api(path, {method: 'POST', body});
 			} catch (error) {
-				if (!(error instanceof ApiError) || error.code !== 'document_not_ready' || attempt === 19) throw error;
+				if (error.code === 'document_unavailable') forgetPrepared();
+				if (error.code !== 'document_not_ready' || attempt === 19) throw error;
 				$('#assinafy-live').textContent = tr('Assinafy is preparing the PDF…');
 				await wait(2000);
 			}
 		}
-		throw new ApiError(tr('The document is still processing. Try again.'), 409, 'document_not_ready');
 	}
 
 	async function reviewPrice(event) {
@@ -499,6 +503,7 @@
 
 	function renderQuote() {
 		const quote = state.quote;
+		$('#assinafy-live').textContent = '';
 		const section = $('#assinafy-quote');
 		section.replaceChildren();
 		section.hidden = false;
@@ -589,13 +594,18 @@
 		}
 	}
 
+	/** The next price review uploads again, because Assinafy no longer accepts the earlier upload. */
+	function forgetPrepared() {
+		state.preparedDocuments.clear();
+		state.documentId = null;
+		state.preparedKey = '';
+	}
+
 	function clearFileSelection() {
 		state.fileId = null;
 		state.files.clear();
-		state.preparedDocuments.clear();
 		$('#assinafy-selected-files').textContent = '';
-		state.documentId = null;
-		state.preparedKey = '';
+		forgetPrepared();
 	}
 
 	function resetSendForm() {
@@ -633,7 +643,7 @@
 		const rows = items.map((item) => {
 			const row = document.createElement('tr');
 			row.append(
-				cell(item.name || item.title || item.id),
+				cell(item.name || item.id),
 				cell(item.status),
 				cell(formatDate(item.updated_at || item.created_at)),
 				cell(item.id),
@@ -843,7 +853,9 @@
 		[renderEventTypes, renderEndpoints, renderDeliveries].forEach((render, index) => {
 			if (results[index].status === 'fulfilled') render(results[index].value.items);
 		});
-		const failure = results.find(({status}) => status === 'rejected');
+		// Shown in its own section, so it cannot replace the result of a change that was just saved.
+		if (results[2].status === 'rejected') $('#assinafy-webhook-deliveries').replaceChildren(table([], [], results[2].reason.message));
+		const failure = results.slice(0, 2).find(({status}) => status === 'rejected');
 		if (failure) throw failure.reason;
 	}
 
@@ -852,16 +864,14 @@
 		const checked = new Set($$('input:checked', target).map((input) => input.value));
 		target.replaceChildren();
 		items.forEach((item) => {
-			const code = typeof item === 'string' ? item : item.code || item.id || item.name;
-			if (!code) return;
 			const label = document.createElement('label');
 			label.className = 'assinafy-check';
 			const input = document.createElement('input');
 			input.type = 'checkbox';
-			input.value = code;
-			input.checked = checked.has(code);
+			input.value = item.id;
+			input.checked = checked.has(item.id);
 			const text = document.createElement('span');
-			text.textContent = typeof item === 'string' ? item : item.name || item.description || code;
+			text.textContent = item.description || item.id;
 			label.append(input, text);
 			target.append(label);
 		});
@@ -905,8 +915,8 @@
 		const rows = items.map((delivery) => {
 			const row = document.createElement('tr');
 			row.append(
-				cell(delivery.event || delivery.event_type),
-				cell(delivery.delivered === true ? tr('Delivered') : delivery.status || tr('Failed')),
+				cell(delivery.event),
+				cell(delivery.delivered === true ? tr('Delivered') : tr('Failed')),
 				cell(formatDate(delivery.created_at || delivery.updated_at)),
 			);
 			const actions = document.createElement('td');
@@ -929,7 +939,8 @@
 		const box = $('#assinafy-webhook-secret');
 		box.replaceChildren();
 		box.hidden = true;
-		if (typeof secret !== 'string' || !secret || !state.connected || $('#assinafy-panel-webhooks').hidden) return;
+		// A secret that arrives while another tab is open waits here, because Assinafy returns it only once.
+		if (typeof secret !== 'string' || !secret || !state.connected) return;
 		const text = document.createElement('p');
 		text.textContent = tr('Store this signing secret now. Assinafy will not show it again.');
 		const code = document.createElement('code');
@@ -960,10 +971,13 @@
 			events,
 		};
 		const editing = state.editingEndpoint;
+		const changes = editing && endpointChanges(editing, {...fields, signing_enabled: $('#assinafy-webhook-signing').checked});
+		if (editing && !Object.keys(changes).length) {
+			resetWebhookEditor();
+			return;
+		}
 		const data = editing
-			? await api(`/api/webhooks/endpoints/${encodeURIComponent(editing.id)}`, {method: 'PUT', body: {
-				changes: endpointChanges(editing, {...fields, signing_enabled: $('#assinafy-webhook-signing').checked}),
-			}})
+			? await api(`/api/webhooks/endpoints/${encodeURIComponent(editing.id)}`, {method: 'PUT', body: {changes}})
 			: await api('/api/webhooks/endpoints', {method: 'POST', body: {
 				...fields,
 				isActive: true,
@@ -978,6 +992,8 @@
 	function editWebhook(endpoint) {
 		state.editingEndpoint = endpoint;
 		$('#assinafy-webhook-name').value = endpoint.name || '';
+		// A saved name can be changed but not removed.
+		$('#assinafy-webhook-name').required = Boolean(endpoint.name);
 		$('#assinafy-webhook-url').value = endpoint.url || '';
 		$('#assinafy-webhook-email').value = endpoint.email || '';
 		$('#assinafy-webhook-signing').checked = endpoint.signing_enabled === true;
@@ -991,6 +1007,7 @@
 	function resetWebhookEditor() {
 		state.editingEndpoint = null;
 		$('#assinafy-webhook-form').reset();
+		$('#assinafy-webhook-name').required = false;
 		$$('#assinafy-webhook-events input').forEach((input) => { input.checked = false; });
 		$('#assinafy-webhook-submit').textContent = tr('Create endpoint');
 		$('#assinafy-webhook-cancel').hidden = true;
@@ -1066,6 +1083,10 @@
 		if (panel === 'webhooks') await loadWebhooks();
 	}
 
+	// Nextcloud can cancel the browser's own Escape handling for dialogs.
+	$$('dialog', root).forEach((dialog) => dialog.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape') dialog.close();
+	}));
 	$('#assinafy-connect').addEventListener('click', async (event) => {
 		try {
 			const data = await withBusy(event.currentTarget, tr('Connecting…'), () => api('/oauth/connect', {method: 'POST', body: {}}));

@@ -78,5 +78,6 @@ Select **Disconnect** and confirm to remove the local connection. Existing docum
 - **Contact conflict:** update the saved Assinafy contact so its name, phone, and CPF/CNPJ match the intended recipient.
 - **Price changed:** review the replacement estimate before sending.
 - **Session expired:** connect Assinafy again. Rotating refresh tokens are never replayed after an uncertain refresh result.
+- **Assinafy could not be reached:** the Nextcloud server could not look up the Assinafy address and sent nothing. The connection is kept; try again once the server is back online.
 - **Embedded signing unavailable:** ask a workspace administrator to confirm the Embed plan feature and the exact public Nextcloud origin in Assinafy, then verify that the recipient was sent as embedded.
 - **Send result unknown after a connection loss:** check **Documents** or **Envelopes** before starting another send. Do not assume the assignment failed only because its response did not arrive.

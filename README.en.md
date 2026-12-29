@@ -18,7 +18,7 @@ Once the app is listed in the Nextcloud App Store, install **Assinafy** from **A
 
 ```sh
 cd /path/to/nextcloud/apps
-tar -xzf assinafy-0.6.1.tar.gz
+tar -xzf assinafy-0.6.2.tar.gz
 php /path/to/nextcloud/occ app:enable assinafy
 ```
 
@@ -73,7 +73,7 @@ When webhook signing is enabled, store the returned `whsec_…` secret before le
 - A1 and A3 are signer-side ICP-Brasil certificate media handled by the same `DigitalCertificate` method.
 - Contact email conflicts, WhatsApp phone conflicts, and taxpayer-ID conflicts stop the send instead of changing an existing Assinafy contact silently.
 - If signing succeeds but contract-term storage fails, the response reports the signing assignment and the separate contract error.
-- The app re-estimates and sends `max_total_credits` to prevent a higher charge. Assignment creation has no idempotency key; a connection loss during creation can still leave the final result unknown. Check **Documents** before starting another request from the same source file.
+- The app re-estimates and sends `max_total_credits` to prevent a higher charge. The app never repeats an assignment creation on its own; a connection loss during creation can still leave the final result unknown. Check **Documents** before starting another request from the same source file.
 - Disconnect removes the local encrypted grant before attempting token revocation.
 - Deleting a Nextcloud user account removes that user's encrypted grant and attempts token revocation before deletion.
 

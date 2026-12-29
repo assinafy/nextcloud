@@ -18,7 +18,7 @@ Quando o app estiver disponível na App Store do Nextcloud, instale o **Assinafy
 
 ```sh
 cd /caminho/para/nextcloud/apps
-tar -xzf assinafy-0.6.1.tar.gz
+tar -xzf assinafy-0.6.2.tar.gz
 php /caminho/para/nextcloud/occ app:enable assinafy
 ```
 
@@ -73,7 +73,7 @@ Quando a assinatura de webhooks estiver habilitada, guarde o segredo `whsec_…`
 - A1 e A3 são mídias de certificado ICP-Brasil do lado do signatário, tratadas pelo mesmo método `DigitalCertificate`.
 - Conflitos de e-mail, de telefone de WhatsApp ou de CPF/CNPJ de um contato interrompem o envio em vez de alterar silenciosamente um contato existente na Assinafy.
 - Se a assinatura for criada, mas o armazenamento dos termos do contrato falhar, a resposta informa a solicitação de assinatura e, separadamente, o erro do contrato.
-- O app refaz a estimativa e envia `max_total_credits` para impedir uma cobrança maior. A criação da solicitação não tem chave de idempotência; ainda assim, uma perda de conexão durante a criação pode deixar o resultado final desconhecido. Consulte **Documentos** antes de iniciar outra solicitação a partir do mesmo arquivo.
+- O app refaz a estimativa e envia `max_total_credits` para impedir uma cobrança maior. O app nunca repete a criação da solicitação por conta própria; ainda assim, uma perda de conexão durante a criação pode deixar o resultado final desconhecido. Consulte **Documentos** antes de iniciar outra solicitação a partir do mesmo arquivo.
 - Ao desconectar, o app remove a autorização criptografada local antes de tentar revogar o token.
 - Ao excluir uma conta de usuário do Nextcloud, o app remove a autorização criptografada e tenta revogar o token desse usuário antes da exclusão.
 

@@ -2,13 +2,12 @@
 
 declare(strict_types=1);
 
-/** @var array{configured: bool, error: string} $_ */
+/** @var array{error: string} $_ */
 /** @var \OCP\IL10N $l */
 ?>
 <main
 	id="assinafy-app"
 	class="assinafy-app"
-	data-configured="<?php p($_['configured'] ? '1' : '0'); ?>"
 	data-flash-error="<?php p($_['error']); ?>">
 	<header class="assinafy-header">
 		<div>

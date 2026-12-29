@@ -8,6 +8,7 @@ use JsonException;
 use OCA\Assinafy\Exception\AssinafyException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Http\Client\IClientService;
+use OCP\Http\Client\LocalServerException;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
 use OCP\Lock\ILockingProvider;
@@ -227,6 +228,9 @@ final class OAuthService
                     'refresh_token' => $refreshToken,
                 ]);
             } catch (AssinafyException $error) {
+                if ($error->errorCode() === 'unreachable') {
+                    throw $error;
+                }
                 // A timed-out refresh may have rotated the token; never risk replaying the old one.
                 $this->store->deleteSession($userId);
                 throw new AssinafyException('The OAuth refresh result was uncertain. Connect again.', 401, 'session_expired');
@@ -448,6 +452,9 @@ final class OAuthService
             ]);
             $status = $response->getStatusCode();
             $body = (string) $response->getBody();
+        } catch (LocalServerException) {
+            // Nextcloud raises this before it sends anything, for example when DNS is down.
+            throw new AssinafyException('Assinafy could not be reached.', 503, 'unreachable');
         } catch (Throwable) {
             throw new AssinafyException('Assinafy could not be reached.', 503, 'transport_error');
         }

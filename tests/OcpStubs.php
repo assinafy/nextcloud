@@ -223,6 +223,12 @@ if (!interface_exists(IEventListener::class)) {
 
 namespace OCP\Http\Client;
 
+if (!class_exists(LocalServerException::class)) {
+    class LocalServerException extends \RuntimeException
+    {
+    }
+}
+
 if (!interface_exists(IResponse::class)) {
     interface IResponse
     {

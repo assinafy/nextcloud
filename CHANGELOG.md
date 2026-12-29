@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file. The format follows Keep a Changelog and the project uses Semantic Versioning.
 
+## [0.6.2] - 2026-12-29
+
+### Fixed
+
+- A connection survives a DNS outage on the Nextcloud server while its access token is being renewed.
+- Reaching Nextcloud's request limit shows a message asking to try again later.
+- When Assinafy no longer accepts a prepared PDF, the next price review uploads it again.
+- A webhook signing secret that arrives while another tab is open is shown on return to **Webhooks**.
+- Saving a webhook endpoint without changes closes the editor. A saved endpoint name can be changed but not left empty.
+- An unavailable delivery history is reported in its own section and no longer hides the result of a saved webhook change.
+- Opening folders in quick succession always shows the last one selected.
+- The progress message disappears once the price is shown, and folder rows fill the file list.
+- The Escape key closes the notification history and signing dialogs on Nextcloud 35.
+
 ## [0.6.1] - 2026-12-24
 
 ### Fixed

@@ -17,10 +17,8 @@ use OCP\Util;
 
 final class PageController extends Controller
 {
-    public function __construct(
-        IRequest $request,
-        private readonly OAuthService $oauth,
-    ) {
+    public function __construct(IRequest $request)
+    {
         parent::__construct(Application::APP_ID, $request);
     }
 
@@ -32,7 +30,6 @@ final class PageController extends Controller
         Util::addStyle(Application::APP_ID, 'style');
 
         $response = new TemplateResponse(Application::APP_ID, 'main', [
-            'configured' => $this->oauth->isConfigured(),
             'error' => OAuthError::message(trim((string) $this->request->getParam('error', ''))),
         ]);
         $policy = new ContentSecurityPolicy();

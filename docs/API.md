@@ -15,7 +15,7 @@ Errors use:
 }
 ```
 
-`400` indicates invalid input, `401` a missing or expired connection, `403` an Assinafy permission/feature refusal, `404` a missing user-owned or Assinafy resource, `409` a changed state or quote, or `oauth_busy` while another request updates the same user's OAuth connection, `429` rate limiting, `502` an invalid upstream response, and `503` transport failure.
+`400` indicates invalid input, `401` a missing or expired connection, `403` an Assinafy permission/feature refusal, `404` a missing user-owned or Assinafy resource, `409` a changed state or quote, or `oauth_busy` while another request updates the same user's OAuth connection, `429` rate limiting, `502` an invalid upstream response, and `503` transport failure. Nextcloud's own per-user rate limit also answers `429`, with an empty JSON list instead of this object; the interface shows its own message in that case. `503 unreachable` means the server could not look up the Assinafy address while renewing the access token. Nothing was sent, so the refresh grant is kept for the next request.
 
 ### `GET /`
 
@@ -49,7 +49,7 @@ Query parameters from Assinafy:
 state=<opaque>&code=<authorization-code>&iss=https%3A%2F%2Fauth.assinafy.com.br
 ```
 
-On success, redirects to `/apps/assinafy/`. On refusal or validation failure, redirects with an `error` code: `access_denied`, `incomplete_response`, `invalid_oauth_response`, `oauth_exchange_failed`, `workspace_required`, `oauth_busy`, `transport_error`, or `connection_failed`. The page shows the fixed message for a known code and ignores any other value. The app checks state, age and issuer, then submits the stored redirect URI, resource and verifier during exchange. The client ID that started the connection is stored with the grant and used for its exchange, refresh and revocation, even if an administrator changes the configured ID later. Exactly one workspace must be returned by `GET /v1/accounts`. If token exchange succeeds but account validation or local session storage fails, the unused refresh grant is revoked.
+On success, redirects to `/apps/assinafy/`. On refusal or validation failure, redirects with an `error` code: `access_denied`, `incomplete_response`, `invalid_oauth_response`, `oauth_exchange_failed`, `workspace_required`, `oauth_busy`, `transport_error`, `unreachable`, or `connection_failed`. The page shows the fixed message for a known code and ignores any other value. The app checks state, age and issuer, then submits the stored redirect URI, resource and verifier during exchange. The client ID that started the connection is stored with the grant and used for its exchange, refresh and revocation, even if an administrator changes the configured ID later. Exactly one workspace must be returned by `GET /v1/accounts`. If token exchange succeeds but account validation or local session storage fails, the unused refresh grant is revoked.
 
 An authorization refusal can supply `error=access_denied` instead of a code. Any other authorization error becomes `connection_failed`. The browser receives a redirect without any OAuth parameters other than the local error code.
 
