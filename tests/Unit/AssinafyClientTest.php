@@ -294,6 +294,22 @@ final class AssinafyClientTest extends TestCase
     }
 
     #[Test]
+    public function aNewContactWithADifferentEmailStopsTheSend(): void
+    {
+        [$api, $http] = $this->client([
+            $this->ready(), serviceTestApiResponse([]),
+            serviceTestApiResponse(['id' => 'signer-test', 'email' => 'other@example.invalid']),
+        ]);
+        try {
+            $api->send('doc', serviceTestRecipients(), false, Quote::fingerprint(serviceTestEstimate()), '', 30, []);
+            self::fail('An invitation would reach a different email address.');
+        } catch (AssinafyException $error) {
+            self::assertSame('invalid_response', $error->errorCode());
+            self::assertCount(3, $http->requests);
+        }
+    }
+
+    #[Test]
     public function embeddedRecipientReachesEstimatesAndAssignments(): void
     {
         [$api, $http] = $this->client([
@@ -451,7 +467,22 @@ final class AssinafyClientTest extends TestCase
             self::fail('Credit ceiling refusal was ignored.');
         } catch (AssinafyException $error) {
             self::assertSame('quote_changed', $error->errorCode());
+            self::assertSame('The Assinafy price changed. Review the new estimate before sending.', $error->getMessage());
             self::assertCount(5, $http->requests);
+        }
+    }
+
+    #[Test]
+    public function upstreamErrorMessagesNeverReachTheBrowser(): void
+    {
+        [$api] = $this->client([new ServiceTestResponse(403, '{"status":403,"message":"Signer signer@example.invalid was refused","data":null}')]);
+        try {
+            $api->documents('', '', 1);
+            self::fail('The refusal was ignored.');
+        } catch (AssinafyException $error) {
+            self::assertSame(403, $error->httpStatus());
+            self::assertSame('api_error', $error->errorCode());
+            self::assertSame('Assinafy rejected the request.', $error->getMessage());
         }
     }
 

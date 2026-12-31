@@ -18,7 +18,7 @@ Once the app is listed in the Nextcloud App Store, install **Assinafy** from **A
 
 ```sh
 cd /path/to/nextcloud/apps
-tar -xzf assinafy-0.6.2.tar.gz
+tar -xzf assinafy-0.6.3.tar.gz
 php /path/to/nextcloud/occ app:enable assinafy
 ```
 
@@ -43,11 +43,11 @@ The integration discovers the authorization, token, revocation, and protected-re
 5. Choose a verification path for each recipient:
 
    - **Email:** `Email` verification with email notification.
-   - **WhatsApp:** `Whatsapp` verification with WhatsApp notification; a Brazilian number with area code (no country code needed) or, for another country, + and the country code is required.
+   - **WhatsApp:** `Whatsapp` verification with WhatsApp notification; enter a Brazilian number with area code (no country code needed), or include `+` and the country code to avoid ambiguity for international numbers.
    - **Biometric identity:** `IdDocumentFaceMatchBasic` verification; a valid CPF is required.
    - **A1 / A3 digital certificate:** `DigitalCertificate` verification; a valid CPF or CNPJ is required, including the alphanumeric CNPJ format.
 
-   Email and WhatsApp verification use the matching notification channel. Biometric and digital-certificate verification may notify by email or WhatsApp; WhatsApp notification requires a Brazilian number with area code or, for another country, + and the country code.
+   Email and WhatsApp verification use the matching notification channel. Biometric and digital-certificate verification may notify by email or WhatsApp; WhatsApp notification requires a valid phone number. For international numbers, include `+` and the country code to avoid ambiguity.
 
    For an Email- or WhatsApp-verified recipient, **Sign inside Nextcloud** marks them for embedded signing. An Assinafy workspace administrator must first register the exact public Nextcloud origin; the recipient still verifies with the code Assinafy sends.
 

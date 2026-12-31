@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file. The format follows Keep a Changelog and the project uses Semantic Versioning.
 
+## [0.6.3] - 2026-12-31
+
+### Fixed
+
+- A newly created contact must return the intended email address before a signature request is created.
+- API refusals use fixed local messages instead of returning upstream error text. A credit ceiling refusal asks for another price review.
+- Incomplete send and webhook creation requests reach application validation instead of failing during controller argument binding.
+
 ## [0.6.2] - 2026-12-29
 
 ### Fixed

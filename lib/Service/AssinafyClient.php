@@ -592,10 +592,10 @@ final class AssinafyClient
                 throw new AssinafyException('Your Assinafy session expired. Connect again.', 401, 'session_expired');
             }
             if ($status < 200 || $status >= 300) {
-                $message = is_array($decoded) && is_string($decoded['message'] ?? null) && trim($decoded['message']) !== ''
-                    ? $decoded['message']
-                    : 'Assinafy rejected the request.';
                 $code = ($decoded['code'] ?? null) === 'CreditCeilingExceeded' ? 'quote_changed' : 'api_error';
+                $message = $code === 'quote_changed'
+                    ? 'The Assinafy price changed. Review the new estimate before sending.'
+                    : 'Assinafy rejected the request.';
                 throw new AssinafyException($message, $status >= 400 && $status < 600 ? $status : 502, $code);
             }
             $data = $decoded['data'] ?? null;
@@ -709,6 +709,9 @@ final class AssinafyClient
     /** @param array<array-key, mixed> $contact */
     private function confirmedContact(array $contact, Recipient $recipient): string
     {
+        if (!is_string($contact['email'] ?? null) || strtolower(trim($contact['email'])) !== $recipient->email) {
+            throw new AssinafyException('Assinafy returned an invalid response.', 502, 'invalid_response');
+        }
         if (trim((string) ($contact['full_name'] ?? '')) !== $recipient->name) {
             throw new AssinafyException('A saved Assinafy contact uses this email with a different name.', 409, 'contact_conflict');
         }

@@ -18,7 +18,7 @@ Quando o app estiver disponível na App Store do Nextcloud, instale o **Assinafy
 
 ```sh
 cd /caminho/para/nextcloud/apps
-tar -xzf assinafy-0.6.2.tar.gz
+tar -xzf assinafy-0.6.3.tar.gz
 php /caminho/para/nextcloud/occ app:enable assinafy
 ```
 
@@ -43,11 +43,11 @@ A integração descobre os endpoints de autorização, token, revogação e recu
 5. Escolha uma forma de verificação para cada signatário:
 
    - **E-mail:** verificação `Email` com notificação por e-mail.
-   - **WhatsApp:** verificação `Whatsapp` com notificação por WhatsApp; é obrigatório um telefone brasileiro com DDD (sem código de país) ou, de outro país, + e o código do país.
+   - **WhatsApp:** verificação `Whatsapp` com notificação por WhatsApp; informe um telefone brasileiro com DDD (sem código de país) ou inclua `+` e o código do país para evitar ambiguidade em números internacionais.
    - **Identidade biométrica:** verificação `IdDocumentFaceMatchBasic`; é obrigatório um CPF válido.
    - **Certificado digital A1 / A3:** verificação `DigitalCertificate`; é obrigatório um CPF ou CNPJ válido, incluindo o formato de CNPJ alfanumérico.
 
-   As verificações por e-mail e WhatsApp usam o canal de notificação correspondente. As verificações biométrica e por certificado digital podem notificar por e-mail ou WhatsApp; a notificação por WhatsApp exige um telefone brasileiro com DDD ou, de outro país, + e o código do país.
+   As verificações por e-mail e WhatsApp usam o canal de notificação correspondente. As verificações biométrica e por certificado digital podem notificar por e-mail ou WhatsApp; a notificação por WhatsApp exige um telefone válido. Para números internacionais, inclua `+` e o código do país para evitar ambiguidade.
 
    Para um signatário verificado por e-mail ou WhatsApp, **Assinar dentro do Nextcloud** habilita a assinatura incorporada. Um administrador do workspace da Assinafy precisa antes cadastrar a origem pública exata do Nextcloud; o signatário ainda confirma o código enviado pela Assinafy.
 

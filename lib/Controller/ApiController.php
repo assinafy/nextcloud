@@ -79,8 +79,8 @@ final class ApiController extends Controller
     #[UserRateLimit(limit: 10, period: 60)]
     public function sendDocument(
         string $documentId,
-        array $recipients,
-        string $quoteId,
+        array $recipients = [],
+        string $quoteId = '',
         bool $ordered = false,
         string $message = '',
         int $expiresInDays = 30,
@@ -195,9 +195,9 @@ final class ApiController extends Controller
     #[NoAdminRequired]
     #[UserRateLimit(limit: 20, period: 60)]
     public function createWebhookEndpoint(
-        string $url,
-        string $email,
-        array $events,
+        string $url = '',
+        string $email = '',
+        array $events = [],
         string $name = '',
         bool $isActive = true,
         bool $signingEnabled = true,

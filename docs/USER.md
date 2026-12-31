@@ -14,11 +14,11 @@ The connection belongs to the current Nextcloud user. Disconnecting one user doe
 4. Choose a method:
 
    - **Email** sends the notification by email.
-   - **WhatsApp** requires a Brazilian number with area code (no country code needed) or, for another country, + and the country code, and sends the notification through WhatsApp.
+   - **WhatsApp** requires a valid phone number and sends the notification through WhatsApp. Brazilian numbers can use the area code without a country code; include `+` and the country code for international numbers to avoid ambiguity.
    - **Biometric identity** requires a valid CPF.
    - **A1 / A3 digital certificate** requires a valid CPF or CNPJ. Alphanumeric CNPJ values are supported.
 
-   Email and WhatsApp verification always use their matching notification channel. For biometric and digital-certificate verification, choose email or WhatsApp notification. WhatsApp notification requires a Brazilian number with area code or, for another country, + and the country code.
+   Email and WhatsApp verification always use their matching notification channel. For biometric and digital-certificate verification, choose email or WhatsApp notification. WhatsApp notification requires a valid phone number; include `+` and the country code for international numbers to avoid ambiguity.
 
    For an Email or WhatsApp recipient, select **Sign inside Nextcloud** when the recipient should use the embedded signing page. The workspace must have Embed enabled and an administrator must have registered this Nextcloud site's public origin in Assinafy.
 
